@@ -1,4 +1,4 @@
-// Points the Telegram bot at the deployed app.
+// Points the Telegram bot at the deployed app and sets its commands and menu button.
 // Run: npm run webhook -- https://your-app.vercel.app   (reads .env.local)
 export {};
 
@@ -26,5 +26,22 @@ console.log(
     drop_pending_updates: true,
   }),
 );
+
+// Command list and the menu button that opens the report form as a Mini App.
+console.log(
+  await call("setMyCommands", {
+    commands: [
+      { command: "start", description: "Как отправить заявку" },
+      { command: "my", description: "Мои заявки и их статус" },
+      { command: "help", description: "Помощь" },
+    ],
+  }),
+);
+console.log(
+  await call("setChatMenuButton", {
+    menu_button: { type: "web_app", text: "Заявка", web_app: { url: `${base}/report` } },
+  }),
+);
+
 const info = await call("getWebhookInfo");
 console.log({ url: info.result?.url, pending: info.result?.pending_update_count, last_error: info.result?.last_error_message });

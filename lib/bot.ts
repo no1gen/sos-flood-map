@@ -1,19 +1,29 @@
-import { Bot, Keyboard, type Context } from "grammy";
+import { Bot, InlineKeyboard, Keyboard, type Context } from "grammy";
 import { analyzePhoto } from "./analyze";
-import { PHOTO_BUCKET, supabaseAdmin } from "./supabase-server";
-import { URGENCY, type Analysis, type Urgency } from "./types";
+import { appUrl } from "./config";
+import { insertReport, uploadPhoto } from "./reports";
+import { supabaseAdmin } from "./supabase-server";
+import { STATUS, URGENCY, verdictText, type Report, type Urgency } from "./types";
 
 /** A photo and a location are treated as one report if they arrive within this window. */
 const PENDING_TTL_MS = 60 * 60 * 1000;
-
-const locationKeyboard = new Keyboard()
-  .requestLocation("📍 Отправить геолокацию")
-  .resized()
-  .oneTime();
+/** Text sent shortly after a report is attached to it as a comment. */
+const COMMENT_WINDOW_MS = 30 * 60 * 1000;
 
 const LOCATION_HINT =
-  "С телефона — кнопка ниже. С компьютера — координаты текстом (41.3111, 69.2797) или ссылка из Google / Яндекс Карт.";
-const HELP = `Отправьте фото затопления и геолокацию — в любом порядке.\n\n${LOCATION_HINT}`;
+  "С телефона — кнопка ниже. С компьютера — координаты текстом (41.3111, 69.2797), ссылка из Google / Яндекс Карт или кнопка «Заявка на карте».";
+const HELP =
+  `Отправьте фото затопления и геолокацию — в любом порядке.\n\n${LOCATION_HINT}\n\n` +
+  "Можно дописать текстом, что происходит: сколько людей, есть ли пострадавшие, телефон.\n" +
+  "/my — мои заявки и их статус";
+
+/** Reply keyboard: share location, plus Mini App buttons when the app has a public https address. */
+function mainKeyboard(): Keyboard {
+  const kb = new Keyboard().requestLocation("📍 Отправить геолокацию");
+  const base = appUrl();
+  if (base) kb.row().webApp("📝 Заявка на карте", `${base}/report`).webApp("🗺 Карта", `${base}/map`);
+  return kb.resized();
+}
 
 interface Pending {
   chat_id: number;
@@ -21,24 +31,14 @@ interface Pending {
   water_level: string | null;
   urgency: Urgency | null;
   description: string | null;
+  comment: string | null;
   lat: number | null;
   lng: number | null;
 }
 
-function verdict(a: Pick<Analysis, "urgency" | "water_level" | "description">): string {
-  const u = URGENCY[a.urgency];
-  return [
-    `${u.emoji} Срочность: ${u.label.toLowerCase()}`,
-    `Уровень воды: ${a.water_level}`,
-    a.description,
-    "",
-    `Совет: ${u.advice}`,
-  ].join("\n");
-}
-
 /**
- * Saves one half of a report (photo or location) and, if the other half is already there,
- * turns the pair into a row in `reports`. The delete...returning is atomic, so a photo and
+ * Saves one part of a report (photo, location or comment) and, if photo and location are both
+ * there, turns them into a row in `reports`. The delete...returning is atomic, so a photo and
  * a location that arrive at the same moment produce exactly one report.
  */
 async function saveAndTryComplete(
@@ -65,22 +65,43 @@ async function saveAndTryComplete(
   if (claimError) throw claimError;
   if (!claimed) return null;
 
-  const { error: insertError } = await db.from("reports").insert({
-    lat: claimed.lat,
-    lng: claimed.lng,
+  await insertReport({
+    lat: claimed.lat!,
+    lng: claimed.lng!,
     photo_url: claimed.photo_url,
-    water_level: claimed.water_level,
-    urgency: claimed.urgency ?? "yellow",
-    description: claimed.description,
+    analysis: {
+      water_level: claimed.water_level ?? "неизвестно",
+      urgency: claimed.urgency ?? "yellow",
+      description: claimed.description ?? "",
+    },
+    comment: claimed.comment,
+    source: "telegram",
+    chatId,
   });
-  if (insertError) throw insertError;
   return claimed;
+}
+
+const ACCEPTED_TAIL =
+  "\n\nМожно дописать текстом детали: сколько людей, есть ли пострадавшие, телефон. " +
+  "Я сообщу, когда заявку возьмут в работу.";
+
+function acceptedText(p: Pending): string {
+  return (
+    "✅ Заявка принята и уже на карте.\n\n" +
+    verdictText({
+      urgency: p.urgency ?? "yellow",
+      water_level: p.water_level ?? "неизвестно",
+      description: p.description ?? "",
+    }) +
+    ACCEPTED_TAIL
+  );
 }
 
 async function onPhoto(ctx: Context, token: string) {
   const chatId = ctx.chat!.id;
   const sizes = ctx.message!.photo!;
   const largest = sizes[sizes.length - 1];
+  const caption = ctx.message!.caption?.trim();
 
   await ctx.replyWithChatAction("typing");
   const file = await ctx.api.getFile(largest.file_id);
@@ -88,30 +109,25 @@ async function onPhoto(ctx: Context, token: string) {
   if (!res.ok) throw new Error(`Telegram file download failed: ${res.status}`);
   const image = Buffer.from(await res.arrayBuffer());
 
-  const db = supabaseAdmin();
-  const path = `${chatId}/${Date.now()}.jpg`;
-  const [upload, analysis] = await Promise.all([
-    db.storage.from(PHOTO_BUCKET).upload(path, image, { contentType: "image/jpeg" }),
+  const [photoUrl, analysis] = await Promise.all([
+    uploadPhoto(image, String(chatId)),
     analyzePhoto(image, "image/jpeg"),
   ]);
-  if (upload.error) throw upload.error;
-  const photoUrl = db.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
 
   const done = await saveAndTryComplete(chatId, {
     photo_url: photoUrl,
     water_level: analysis.water_level,
     urgency: analysis.urgency,
     description: analysis.description,
+    ...(caption ? { comment: caption.slice(0, 500) } : {}),
   });
 
   if (done) {
-    await ctx.reply(`✅ Заявка принята и уже на карте.\n\n${verdict(analysis)}`, {
-      reply_markup: { remove_keyboard: true },
-    });
+    await ctx.reply(acceptedText(done), { reply_markup: mainKeyboard() });
   } else {
     await ctx.reply(
-      `${verdict(analysis)}\n\n📍 Теперь отправьте геолокацию, чтобы спасатели знали, куда ехать.\n${LOCATION_HINT}`,
-      { reply_markup: locationKeyboard },
+      `${verdictText(analysis)}\n\n📍 Теперь отправьте геолокацию, чтобы спасатели знали, куда ехать.\n${LOCATION_HINT}`,
+      { reply_markup: mainKeyboard() },
     );
   }
 }
@@ -144,20 +160,88 @@ async function onLocation(ctx: Context, coords?: { lat: number; lng: number }) {
   const lng = coords?.lng ?? ctx.message!.location!.longitude;
   const done = await saveAndTryComplete(ctx.chat!.id, { lat, lng });
 
-  if (done) {
-    await ctx.reply(
-      `✅ Заявка принята и уже на карте.\n\n${verdict({
-        urgency: done.urgency ?? "yellow",
-        water_level: done.water_level ?? "неизвестно",
-        description: done.description ?? "",
-      })}`,
-      { reply_markup: { remove_keyboard: true } },
-    );
-  } else {
-    await ctx.reply("📍 Геолокация получена. Теперь отправьте фото затопления.", {
-      reply_markup: { remove_keyboard: true },
-    });
+  await ctx.reply(done ? acceptedText(done) : "📍 Геолокация получена. Теперь отправьте фото затопления.", {
+    reply_markup: mainKeyboard(),
+  });
+}
+
+/** Free text: details for the report being assembled, or for the one just sent. */
+async function onComment(ctx: Context, text: string) {
+  const chatId = ctx.chat!.id;
+  const db = supabaseAdmin();
+  const comment = text.trim().slice(0, 500);
+
+  const freshAfter = new Date(Date.now() - PENDING_TTL_MS).toISOString();
+  const { data: pending } = await db
+    .from("pending_reports")
+    .select("chat_id, comment, photo_url, lat")
+    .eq("chat_id", chatId)
+    .gte("updated_at", freshAfter)
+    .maybeSingle<Pick<Pending, "chat_id" | "comment" | "photo_url" | "lat">>();
+
+  if (pending) {
+    const merged = [pending.comment, comment].filter(Boolean).join("\n").slice(0, 500);
+    await saveAndTryComplete(chatId, { comment: merged });
+    const missing = pending.photo_url ? "геолокацию" : pending.lat !== null ? "фото" : "фото и геолокацию";
+    await ctx.reply(`📝 Записал. Осталось отправить ${missing}.`, { reply_markup: mainKeyboard() });
+    return;
   }
+
+  const { data: last } = await db
+    .from("report_owners")
+    .select("report_id, reports(comment)")
+    .eq("chat_id", chatId)
+    .gte("created_at", new Date(Date.now() - COMMENT_WINDOW_MS).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ report_id: string; reports: { comment: string | null } | null }>();
+
+  if (last) {
+    const merged = [last.reports?.comment, comment].filter(Boolean).join("\n").slice(0, 500);
+    const { error } = await db.from("reports").update({ comment: merged }).eq("id", last.report_id);
+    if (error) throw error;
+    await ctx.reply("📝 Добавил к вашей заявке. Диспетчер это увидит.", { reply_markup: mainKeyboard() });
+    return;
+  }
+
+  await saveAndTryComplete(chatId, { comment });
+  await ctx.reply("📝 Записал. Теперь отправьте фото и геолокацию — без них заявка не попадёт на карту.", {
+    reply_markup: mainKeyboard(),
+  });
+}
+
+async function onMyReports(ctx: Context) {
+  const { data, error } = await supabaseAdmin()
+    .from("report_owners")
+    .select("created_at, reports(created_at, urgency, water_level, description, status)")
+    .eq("chat_id", ctx.chat!.id)
+    .order("created_at", { ascending: false })
+    .limit(5)
+    .returns<{ reports: Pick<Report, "created_at" | "urgency" | "water_level" | "description" | "status"> | null }[]>();
+  if (error) throw error;
+
+  const reports = (data ?? []).map((row) => row.reports).filter((r) => r !== null);
+  if (reports.length === 0) {
+    await ctx.reply("У вас пока нет заявок. Отправьте фото затопления и геолокацию.", {
+      reply_markup: mainKeyboard(),
+    });
+    return;
+  }
+
+  const lines = reports.map((r, i) => {
+    const time = new Date(r.created_at).toLocaleString("ru-RU", {
+      timeZone: "Asia/Tashkent",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return `${i + 1}. ${URGENCY[r.urgency].emoji} ${time} — ${STATUS[r.status].label}\n${r.description ?? ""}`;
+  });
+  const base = appUrl();
+  await ctx.reply(`Ваши последние заявки:\n\n${lines.join("\n\n")}`, {
+    reply_markup: base ? new InlineKeyboard().webApp("🗺 Открыть карту", `${base}/map`) : undefined,
+  });
 }
 
 let bot: Bot | null = null;
@@ -170,18 +254,19 @@ export function getBot(): Bot {
   const b = new Bot(token);
 
   b.command("start", (ctx) =>
-    ctx.reply(
-      `🆘 SOS-карта наводнений. Заявка сразу появится на карте у спасателей.\n\n${HELP}`,
-      { reply_markup: locationKeyboard },
-    ),
+    ctx.reply(`🆘 SOS-карта наводнений. Заявка сразу появится на карте у спасателей.\n\n${HELP}`, {
+      reply_markup: mainKeyboard(),
+    }),
   );
+  b.command("help", (ctx) => ctx.reply(HELP, { reply_markup: mainKeyboard() }));
+  b.command("my", onMyReports);
   b.on("message:photo", (ctx) => onPhoto(ctx, token));
   b.on("message:location", (ctx) => onLocation(ctx));
   b.on("message:text", (ctx) => {
     const coords = parseCoordinates(ctx.message.text);
-    return coords ? onLocation(ctx, coords) : ctx.reply(HELP, { reply_markup: locationKeyboard });
+    return coords ? onLocation(ctx, coords) : onComment(ctx, ctx.message.text);
   });
-  b.on("message", (ctx) => ctx.reply(HELP, { reply_markup: locationKeyboard }));
+  b.on("message", (ctx) => ctx.reply(HELP, { reply_markup: mainKeyboard() }));
 
   b.catch(async (err) => {
     console.error("bot error:", err.error);

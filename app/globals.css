@@ -61,3 +61,12 @@ body {
   line-height: 1.4;
   color: #334155;
 }
+
+.report-popup .report-popup-comment {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #fffbeb;
+  color: #78350f;
+  white-space: pre-line;
+}

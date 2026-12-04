@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import MapView from "@/components/MapView";
+import ReportsBoard from "@/components/ReportsBoard";
 
-export const metadata: Metadata = { title: "SOS-карта наводнений" };
+export const metadata: Metadata = { title: "Карта — SOS-карта наводнений" };
 
 export default function MapPage() {
-  return <MapView />;
+  return <ReportsBoard />;
 }

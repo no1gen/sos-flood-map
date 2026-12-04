@@ -95,7 +95,7 @@ async function uploadPhoto(index: number, file: string): Promise<string | null> 
   }
 }
 
-const { error: cleanupError } = await db.from("reports").delete().like("photo_url", `%/${BUCKET}/seed/%`);
+const { error: cleanupError } = await db.from("reports").delete().eq("source", "seed");
 if (cleanupError) {
   console.error("Could not remove old seed rows:", cleanupError.message);
   process.exit(1);
@@ -106,6 +106,7 @@ for (const [index, item] of SEED.entries()) {
   const { file, minutesAgo, ...report } = item;
   rows.push({
     ...report,
+    source: "seed",
     photo_url: await uploadPhoto(index, file),
     created_at: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
   });
