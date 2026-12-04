@@ -20,8 +20,13 @@ export async function POST(request: Request) {
   }
 
   const photo = form.get("photo");
-  const lat = Number(form.get("lat"));
-  const lng = Number(form.get("lng"));
+  // Number("") and Number(null) are 0, so a missing field must not pass as a real coordinate.
+  const coord = (name: string) => {
+    const raw = form.get(name);
+    return typeof raw === "string" && raw.trim() !== "" ? Number(raw) : NaN;
+  };
+  const lat = coord("lat");
+  const lng = coord("lng");
   const comment = String(form.get("comment") ?? "").slice(0, 500);
   const initData = String(form.get("initData") ?? "");
 
