@@ -6,7 +6,7 @@
 Три кубика:
 
 1. **Бот** — `app/api/telegram/route.ts`, `lib/bot.ts` (grammY, webhook).
-2. **Анализ фото** — `lib/analyze.ts` (Claude vision, строгий JSON `{water_level, urgency, description}`).
+2. **Анализ фото** — `lib/analyze.ts` (Claude vision через OpenRouter, строгий JSON `{water_level, urgency, description}`).
 3. **Карта** — `app/map/page.tsx`, `components/MapView.tsx` (Leaflet + Supabase Realtime).
 
 Стек: Next.js (App Router, TypeScript) на Vercel, Supabase (Postgres + Realtime + Storage).
@@ -47,8 +47,8 @@ Vercel-деплое.
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | сервер | Токен бота от @BotFather |
 | `TELEGRAM_WEBHOOK_SECRET` | сервер | Любая случайная строка. Telegram присылает её в заголовке, чужие запросы к webhook получают 403 |
-| `ANTHROPIC_API_KEY` | сервер | Ключ Claude API |
-| `ANTHROPIC_MODEL` | сервер, необязательно | Модель для анализа фото. По умолчанию `claude-opus-5-5` |
+| `OPENROUTER_API_KEY` | сервер | Ключ OpenRouter, через него вызывается Claude |
+| `OPENROUTER_MODEL` | сервер, необязательно | Модель для анализа фото. По умолчанию `anthropic/claude-opus-5.5` |
 | `NEXT_PUBLIC_SUPABASE_URL` | сервер и браузер | URL проекта Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | браузер | Публичный ключ (`sb_publishable_...`) |
 | `SUPABASE_SERVICE_ROLE_KEY` | сервер | Секретный ключ (`sb_secret_...` или legacy `service_role`). В браузер не попадает |

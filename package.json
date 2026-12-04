@@ -11,7 +11,6 @@
     "webhook": "node --env-file=.env.local scripts/set-webhook.mts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
     "@supabase/supabase-js": "^2.120.0",
     "grammy": "^1.48.0",
     "leaflet": "^1.9.4",
