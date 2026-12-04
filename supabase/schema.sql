@@ -46,3 +46,33 @@ revoke all on public.pending_reports from anon, authenticated;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('photos', 'photos', true, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- MVP additions: resident comments, report owners, read-only public access
+-- ---------------------------------------------------------------------------
+
+alter table public.reports
+  add column comment text,
+  add column source text not null default 'telegram' check (source in ('telegram', 'web', 'seed'));
+
+alter table public.pending_reports add column comment text;
+
+-- Who sent a report from Telegram. Kept apart from `reports` so chat ids never reach the browser.
+create table public.report_owners (
+  report_id uuid primary key references public.reports (id) on delete cascade,
+  chat_id bigint not null,
+  created_at timestamptz not null default now()
+);
+create index report_owners_chat_idx on public.report_owners (chat_id, created_at desc);
+alter table public.report_owners enable row level security;
+revoke all on public.report_owners from anon, authenticated;
+
+-- Status is changed only through the server API (which also notifies the resident).
+drop policy "status can be changed by everyone" on public.reports;
+revoke all on public.reports from anon, authenticated;
+
+-- Public map: everything except the resident's comment (it can hold a phone number).
+grant select (id, created_at, lat, lng, photo_url, water_level, urgency, description, status, source)
+  on public.reports to anon;
+-- Signed-in dispatchers also see the comment.
+grant select on public.reports to authenticated;
