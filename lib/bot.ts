@@ -11,6 +11,10 @@ const locationKeyboard = new Keyboard()
   .resized()
   .oneTime();
 
+const LOCATION_HINT =
+  "С телефона — кнопка ниже. С компьютера — координаты текстом (41.3111, 69.2797) или ссылка из Google / Яндекс Карт.";
+const HELP = `Отправьте фото затопления и геолокацию — в любом порядке.\n\n${LOCATION_HINT}`;
+
 interface Pending {
   chat_id: number;
   photo_url: string | null;
@@ -106,15 +110,39 @@ async function onPhoto(ctx: Context, token: string) {
     });
   } else {
     await ctx.reply(
-      `${verdict(analysis)}\n\n📍 Теперь отправьте геолокацию, чтобы спасатели знали, куда ехать.`,
+      `${verdict(analysis)}\n\n📍 Теперь отправьте геолокацию, чтобы спасатели знали, куда ехать.\n${LOCATION_HINT}`,
       { reply_markup: locationKeyboard },
     );
   }
 }
 
-async function onLocation(ctx: Context) {
-  const { latitude, longitude } = ctx.message!.location!;
-  const done = await saveAndTryComplete(ctx.chat!.id, { lat: latitude, lng: longitude });
+/**
+ * Telegram Desktop (macOS, Windows, Linux) cannot share a location, so coordinates are also
+ * accepted as text: "41.31, 69.28" or a Google / Yandex / OpenStreetMap link.
+ */
+export function parseCoordinates(text: string): { lat: number; lng: number } | null {
+  const num = "(-?\\d{1,3}(?:\\.\\d+)?)";
+  const patterns: { re: RegExp; lngFirst?: boolean }[] = [
+    { re: new RegExp(`[?&]ll=${num}(?:,|%2C)${num}`, "i"), lngFirst: true }, // Yandex: ll=lng,lat
+    { re: new RegExp(`@${num},${num}`) }, // Google: /@lat,lng,17z
+    { re: new RegExp(`[?&](?:q|query|mlat)=${num}(?:,|%2C|&mlon=)${num}`, "i") },
+    { re: new RegExp(`#map=\\d+/${num}/${num}`) }, // OpenStreetMap
+    { re: new RegExp(`^\\s*${num}\\s*[,;\\s]\\s*${num}\\s*$`) }, // plain "lat, lng"
+  ];
+  for (const { re, lngFirst } of patterns) {
+    const m = text.match(re);
+    if (!m) continue;
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    const [lat, lng] = lngFirst ? [b, a] : [a, b];
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) return { lat, lng };
+  }
+  return null;
+}
+
+async function onLocation(ctx: Context, coords?: { lat: number; lng: number }) {
+  const lat = coords?.lat ?? ctx.message!.location!.latitude;
+  const lng = coords?.lng ?? ctx.message!.location!.longitude;
+  const done = await saveAndTryComplete(ctx.chat!.id, { lat, lng });
 
   if (done) {
     await ctx.reply(
@@ -143,18 +171,17 @@ export function getBot(): Bot {
 
   b.command("start", (ctx) =>
     ctx.reply(
-      "🆘 SOS-карта наводнений.\n\nОтправьте фото затопления и геолокацию — в любом порядке. " +
-        "Заявка сразу появится на карте у спасателей.",
+      `🆘 SOS-карта наводнений. Заявка сразу появится на карте у спасателей.\n\n${HELP}`,
       { reply_markup: locationKeyboard },
     ),
   );
   b.on("message:photo", (ctx) => onPhoto(ctx, token));
-  b.on("message:location", onLocation);
-  b.on("message", (ctx) =>
-    ctx.reply("Отправьте фото затопления и геолокацию — в любом порядке.", {
-      reply_markup: locationKeyboard,
-    }),
-  );
+  b.on("message:location", (ctx) => onLocation(ctx));
+  b.on("message:text", (ctx) => {
+    const coords = parseCoordinates(ctx.message.text);
+    return coords ? onLocation(ctx, coords) : ctx.reply(HELP, { reply_markup: locationKeyboard });
+  });
+  b.on("message", (ctx) => ctx.reply(HELP, { reply_markup: locationKeyboard }));
 
   b.catch(async (err) => {
     console.error("bot error:", err.error);
