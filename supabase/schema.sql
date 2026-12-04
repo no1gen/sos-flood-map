@@ -76,3 +76,7 @@ grant select (id, created_at, lat, lng, photo_url, water_level, urgency, descrip
   on public.reports to anon;
 -- Signed-in dispatchers also see the comment.
 grant select on public.reports to authenticated;
+
+-- True when the report's location falls inside the satellite-derived flood extent.
+alter table public.reports add column in_flood_zone boolean;
+grant select (in_flood_zone) on public.reports to anon;

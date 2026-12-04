@@ -13,13 +13,15 @@ export interface Report {
   description: string | null;
   status: Status;
   source: Source;
+  /** True when the location is inside the flood extent mapped from Sentinel-1. */
+  in_flood_zone: boolean | null;
   /** Resident's own words. Only signed-in dispatchers can read it. */
   comment?: string | null;
 }
 
 /** Columns the public (anonymous) role is allowed to read. */
 export const PUBLIC_COLUMNS =
-  "id,created_at,lat,lng,photo_url,water_level,urgency,description,status,source";
+  "id,created_at,lat,lng,photo_url,water_level,urgency,description,status,source,in_flood_zone";
 export const DISPATCHER_COLUMNS = `${PUBLIC_COLUMNS},comment`;
 
 export interface Analysis {
@@ -36,46 +38,53 @@ export const URGENCY: Record<
     order: 0,
     color: "#dc2626",
     emoji: "🔴",
-    label: "Критично",
+    label: "Critical",
     advice:
-      "Поднимитесь на верхний этаж или крышу, не входите в воду, отключите электричество. Звоните 101 или 112.",
+      "Move to an upper floor or the roof, stay out of the water, switch off electricity. Call 101 or 112.",
   },
   yellow: {
     order: 1,
     color: "#f59e0b",
     emoji: "🟡",
-    label: "Внимание",
+    label: "Warning",
     advice:
-      "Перенесите документы и ценные вещи выше, не ездите по затопленным улицам, будьте готовы к эвакуации.",
+      "Move documents and valuables higher, do not drive through flooded streets, be ready to evacuate.",
   },
   green: {
     order: 2,
     color: "#16a34a",
     emoji: "🟢",
-    label: "Спокойно",
-    advice: "Угрозы нет. Следите за уровнем воды и сообщите, если он начнёт расти.",
+    label: "Low",
+    advice: "No immediate danger. Watch the water level and report again if it starts rising.",
   },
 };
 
 export const STATUS: Record<Status, { label: string; next: Status; action: string }> = {
-  new: { label: "Новая", next: "in_progress", action: "Взять в работу" },
-  in_progress: { label: "В работе", next: "done", action: "Завершить" },
-  done: { label: "Готово", next: "new", action: "Открыть заново" },
+  new: { label: "New", next: "in_progress", action: "Take" },
+  in_progress: { label: "In progress", next: "done", action: "Resolve" },
+  done: { label: "Resolved", next: "new", action: "Reopen" },
 };
 
 export const SOURCE_LABEL: Record<Source, string> = {
   telegram: "Telegram",
-  web: "Сайт",
-  seed: "Демо",
+  web: "Website",
+  seed: "Demo",
 };
+
+/** One line for the resident and the dispatcher: does the satellite map agree with the report? */
+export function satelliteText(inFloodZone: boolean | null | undefined): string {
+  return inFloodZone
+    ? "🛰 Satellite check: this point is inside the flood extent mapped by Sentinel-1."
+    : "🛰 Satellite check: this point is outside the mapped flood extent (new or local flooding).";
+}
 
 export function verdictText(a: Pick<Analysis, "urgency" | "water_level" | "description">): string {
   const u = URGENCY[a.urgency];
   return [
-    `${u.emoji} Срочность: ${u.label.toLowerCase()}`,
-    `Уровень воды: ${a.water_level}`,
+    `${u.emoji} Urgency: ${u.label.toLowerCase()}`,
+    `Water level: ${a.water_level}`,
     a.description,
     "",
-    `Совет: ${u.advice}`,
+    `Advice: ${u.advice}`,
   ].join("\n");
 }

@@ -7,20 +7,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
 
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return Response.json({ error: "Войдите как диспетчер." }, { status: 401 });
+  if (!token) return Response.json({ error: "Sign in as a dispatcher." }, { status: 401 });
   const { data: auth, error: authError } = await supabaseAdmin().auth.getUser(token);
-  if (authError || !auth.user) return Response.json({ error: "Сессия истекла, войдите заново." }, { status: 401 });
+  if (authError || !auth.user) return Response.json({ error: "Session expired, sign in again." }, { status: 401 });
 
   const body = (await request.json().catch(() => null)) as { status?: string } | null;
   const status = body?.status as Status | undefined;
-  if (!status || !(status in STATUS)) return Response.json({ error: "Неизвестный статус." }, { status: 400 });
+  if (!status || !(status in STATUS)) return Response.json({ error: "Unknown status." }, { status: 400 });
 
   try {
     const report = await setReportStatus(id, status);
-    if (!report) return Response.json({ error: "Заявка не найдена." }, { status: 404 });
+    if (!report) return Response.json({ error: "Report not found." }, { status: 404 });
     return Response.json({ id: report.id, status: report.status });
   } catch (error) {
     console.error("POST status:", error);
-    return Response.json({ error: "Не удалось сохранить статус." }, { status: 500 });
+    return Response.json({ error: "Could not save the status." }, { status: 500 });
   }
 }

@@ -31,15 +31,15 @@ console.log(
 console.log(
   await call("setMyCommands", {
     commands: [
-      { command: "start", description: "Как отправить заявку" },
-      { command: "my", description: "Мои заявки и их статус" },
-      { command: "help", description: "Помощь" },
+      { command: "start", description: "How to send a report" },
+      { command: "my", description: "My reports and their status" },
+      { command: "help", description: "Help" },
     ],
   }),
 );
 console.log(
   await call("setChatMenuButton", {
-    menu_button: { type: "web_app", text: "Заявка", web_app: { url: `${base}/report` } },
+    menu_button: { type: "web_app", text: "Report", web_app: { url: `${base}/report` } },
   }),
 );
 

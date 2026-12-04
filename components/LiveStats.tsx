@@ -28,10 +28,10 @@ export default function LiveStats() {
 
   const active = rows?.filter((r) => r.status !== "done") ?? [];
   const stats = [
-    { label: "Критичных сейчас", value: active.filter((r) => r.urgency === "red").length, color: URGENCY.red.color },
-    { label: "Активных заявок", value: active.length, color: "#0f172a" },
-    { label: "В работе", value: active.filter((r) => r.status === "in_progress").length, color: URGENCY.yellow.color },
-    { label: "Закрыто", value: rows?.filter((r) => r.status === "done").length ?? 0, color: URGENCY.green.color },
+    { label: "Critical now", value: active.filter((r) => r.urgency === "red").length, color: URGENCY.red.color },
+    { label: "Active reports", value: active.length, color: "#0f172a" },
+    { label: "In progress", value: active.filter((r) => r.status === "in_progress").length, color: URGENCY.yellow.color },
+    { label: "Resolved", value: rows?.filter((r) => r.status === "done").length ?? 0, color: URGENCY.green.color },
   ];
 
   return (

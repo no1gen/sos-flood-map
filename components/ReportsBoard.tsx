@@ -16,20 +16,21 @@ import {
   type Urgency,
 } from "@/lib/types";
 
-const TASHKENT: [number, number] = [41.3111, 69.2797];
+// Centre of the study area: Sardoba flood, Syrdarya region.
+const CENTER: [number, number] = [40.58, 68.56];
 
 type StatusFilter = "active" | "all" | "done";
 const FILTERS: { id: StatusFilter; label: string }[] = [
-  { id: "active", label: "Активные" },
-  { id: "all", label: "Все" },
-  { id: "done", label: "Готово" },
+  { id: "active", label: "Active" },
+  { id: "all", label: "All" },
+  { id: "done", label: "Resolved" },
 ];
 
 function formatTime(iso: string): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const sameDay = d.toDateString() === new Date().toDateString();
-  return sameDay ? time : `${d.toLocaleDateString("ru-RU", { day: "numeric", month: "short" })}, ${time}`;
+  return sameDay ? time : `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`;
 }
 
 /** Done reports sink to the bottom; the rest go red → yellow → green, newest first. */
@@ -55,7 +56,7 @@ function popupNode(report: Report): HTMLElement {
     link.rel = "noreferrer";
     const img = document.createElement("img");
     img.src = report.photo_url;
-    img.alt = "Фото с места";
+    img.alt = "Photo from the scene";
     link.append(img);
     root.append(link);
   }
@@ -74,7 +75,7 @@ function popupNode(report: Report): HTMLElement {
   if (report.water_level) {
     const level = document.createElement("div");
     level.className = "report-popup-level";
-    level.textContent = `Вода: ${report.water_level}`;
+    level.textContent = `Water: ${report.water_level}`;
     root.append(level);
   }
   if (report.description) {
@@ -85,7 +86,7 @@ function popupNode(report: Report): HTMLElement {
   if (report.comment) {
     const comment = document.createElement("p");
     comment.className = "report-popup-comment";
-    comment.textContent = `Житель: ${report.comment}`;
+    comment.textContent = `Resident: ${report.comment}`;
     root.append(comment);
   }
   return root;
@@ -139,7 +140,7 @@ export default function ReportsBoard({
     import("leaflet").then((L) => {
       if (cancelled || !mapEl.current) return;
       leaflet.current = L;
-      const m = L.map(mapEl.current).setView(TASHKENT, 12);
+      const m = L.map(mapEl.current).setView(CENTER, 10);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -170,7 +171,7 @@ export default function ReportsBoard({
         .limit(500)
         .overrideTypes<Report[], { merge: false }>();
       if (cancelled) return;
-      if (error) setError(`Не удалось загрузить заявки: ${error.message}`);
+      if (error) setError(`Could not load reports: ${error.message}`);
       else setReports(data);
       setLoaded(true);
     };
@@ -286,7 +287,7 @@ export default function ReportsBoard({
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`);
     } catch (e) {
       setReports((prev) => prev.map((r) => (r.id === report.id ? { ...r, status: report.status } : r)));
-      setError(`Статус не сохранился: ${(e as Error).message}`);
+      setError(`Status was not saved: ${(e as Error).message}`);
     }
   };
 
@@ -312,14 +313,14 @@ export default function ReportsBoard({
         <header className="border-b border-slate-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <Link href="/" className="text-base font-semibold text-slate-900 hover:underline">
-              {dispatcher ? "Панель диспетчера" : "SOS-карта наводнений"}
+              {dispatcher ? "Dispatcher dashboard" : "SOS Flood Map"}
             </Link>
             <span
               className={`flex items-center gap-1.5 text-xs ${live ? "text-emerald-700" : "text-slate-400"}`}
-              title={live ? "Новые заявки появляются сами" : "Нет соединения с Realtime"}
+              title={live ? "New reports appear automatically" : "No Realtime connection"}
             >
               <span className={`size-2 rounded-full ${live ? "animate-pulse bg-emerald-500" : "bg-slate-300"}`} />
-              {live ? "онлайн" : "подключение…"}
+              {live ? "live" : "connecting…"}
             </span>
           </div>
 
@@ -333,10 +334,10 @@ export default function ReportsBoard({
             {dispatcher && (
               <>
                 <span className="rounded-full bg-slate-100 px-2 py-1">
-                  В работе: <b className="text-slate-900">{counts.inProgress}</b>
+                  In progress: <b className="text-slate-900">{counts.inProgress}</b>
                 </span>
                 <span className="rounded-full bg-slate-100 px-2 py-1">
-                  Готово: <b className="text-slate-900">{counts.done}</b>
+                  Resolved: <b className="text-slate-900">{counts.done}</b>
                 </span>
               </>
             )}
@@ -363,7 +364,7 @@ export default function ReportsBoard({
                 href="/report"
                 className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
               >
-                Сообщить о затоплении
+                Report flooding
               </Link>
             )}
             {dispatcher ? (
@@ -373,11 +374,11 @@ export default function ReportsBoard({
                 title={email}
                 className="truncate text-xs text-slate-500 hover:text-slate-900"
               >
-                Выйти
+                Sign out
               </button>
             ) : (
               <Link href="/dashboard" className="text-xs text-slate-500 hover:text-slate-900">
-                Диспетчерам →
+                Dispatchers →
               </Link>
             )}
           </div>
@@ -387,7 +388,7 @@ export default function ReportsBoard({
         <ul className="min-h-0 flex-1 overflow-y-auto">
           {loaded && visible.length === 0 && (
             <li className="px-4 py-8 text-center text-sm text-slate-500">
-              {reports.length === 0 ? "Заявок пока нет." : "В этом фильтре заявок нет."}
+              {reports.length === 0 ? "No reports yet." : "No reports in this filter."}
             </li>
           )}
           {visible.map((report) => {
@@ -431,12 +432,13 @@ export default function ReportsBoard({
                   <p className="mt-0.5 line-clamp-2 text-sm text-slate-700">{report.description}</p>
                   {dispatcher && report.comment && (
                     <p className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs whitespace-pre-line text-amber-900">
-                      Житель: {report.comment}
+                      Resident: {report.comment}
                     </p>
                   )}
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="text-xs text-slate-500">
                       {STATUS[report.status].label} · {SOURCE_LABEL[report.source] ?? report.source}
+                      {report.in_flood_zone ? " · 🛰 in mapped flood" : ""}
                     </span>
                     {dispatcher && (
                       <button

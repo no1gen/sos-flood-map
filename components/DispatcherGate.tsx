@@ -17,7 +17,7 @@ export default function DispatcherGate() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (session === undefined) return <div className="grid h-dvh place-items-center text-sm text-slate-500">Загрузка…</div>;
+  if (session === undefined) return <div className="grid h-dvh place-items-center text-sm text-slate-500">Loading…</div>;
   if (!session) return <AuthForm />;
   return (
     <ReportsBoard
@@ -49,10 +49,10 @@ function AuthForm() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ email, password, code }),
         });
-        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Не удалось создать аккаунт.");
+        if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Could not create the account.");
       }
       const { error } = await supabaseBrowser().auth.signInWithPassword({ email: email.trim(), password });
-      if (error) throw new Error("Неверный email или пароль.");
+      if (error) throw new Error("Wrong email or password.");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -67,13 +67,13 @@ function AuthForm() {
     <main className="grid min-h-dvh place-items-center bg-slate-50 px-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">
-          ← SOS-карта наводнений
+          ← SOS Flood Map
         </Link>
         <h1 className="mt-3 text-xl font-semibold text-slate-900">
-          {mode === "in" ? "Вход для диспетчеров" : "Новый диспетчер"}
+          {mode === "in" ? "Dispatcher sign-in" : "New dispatcher"}
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Диспетчер видит комментарии жителей и меняет статус заявок.
+          Dispatchers see comments from residents and change report status.
         </p>
 
         <label className="mt-5 block text-sm font-medium text-slate-700">
@@ -88,7 +88,7 @@ function AuthForm() {
           />
         </label>
         <label className="mt-3 block text-sm font-medium text-slate-700">
-          Пароль
+          Password
           <input
             type="password"
             required
@@ -101,9 +101,9 @@ function AuthForm() {
         </label>
         {mode === "up" && (
           <label className="mt-3 block text-sm font-medium text-slate-700">
-            Код приглашения
+            Invite code
             <input required value={code} onChange={(e) => setCode(e.target.value)} className={input} />
-            <span className="mt-1 block text-xs font-normal text-slate-500">Выдаёт координатор штаба.</span>
+            <span className="mt-1 block text-xs font-normal text-slate-500">Provided by the response coordinator.</span>
           </label>
         )}
 
@@ -114,7 +114,7 @@ function AuthForm() {
           disabled={busy}
           className="mt-5 w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
         >
-          {busy ? "Подождите…" : mode === "in" ? "Войти" : "Создать аккаунт"}
+          {busy ? "Please wait…" : mode === "in" ? "Sign in" : "Create account"}
         </button>
         <button
           type="button"
@@ -124,7 +124,7 @@ function AuthForm() {
           }}
           className="mt-3 w-full text-center text-sm text-slate-600 hover:text-slate-900"
         >
-          {mode === "in" ? "Нет аккаунта? Зарегистрироваться" : "Уже есть аккаунт? Войти"}
+          {mode === "in" ? "No account? Sign up" : "Already have an account? Sign in"}
         </button>
       </form>
     </main>

@@ -1,0 +1,15 @@
+{
+  "reference": "Sentinel-2 MNDWI flood map (2020-05-04 vs 2020-04-16, 2020-04-19, 2020-04-21, 2020-04-26)",
+  "note": "Independent sensor and method. The dates differ from the radar pass, so some disagreement is real change in the water, not error",
+  "radar_date": "2020-05-05",
+  "precision": 0.945,
+  "recall": 0.664,
+  "f1": 0.78,
+  "iou": 0.639,
+  "agree_km2": 119.2,
+  "radar_only_km2": 7.0,
+  "optical_only_km2": 60.4,
+  "compared_area_km2": 3262.2,
+  "radar_flood_km2": 126.2,
+  "optical_flood_km2": 179.6
+}

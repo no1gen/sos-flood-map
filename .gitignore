@@ -43,3 +43,8 @@ next-env.d.ts
 # local tooling
 .remember/
 !.env.example
+
+# python analysis
+analysis/.venv/
+analysis/cache/
+__pycache__/

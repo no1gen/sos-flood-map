@@ -14,20 +14,20 @@ export async function POST(request: Request) {
   const code = body?.code?.trim() ?? "";
 
   const expected = process.env.DISPATCHER_INVITE_CODE;
-  if (!expected) return Response.json({ error: "Регистрация диспетчеров выключена." }, { status: 503 });
+  if (!expected) return Response.json({ error: "Dispatcher sign-up is disabled." }, { status: 503 });
   const a = Buffer.from(code);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !timingSafeEqual(a, b)) {
-    return Response.json({ error: "Неверный код приглашения." }, { status: 403 });
+    return Response.json({ error: "Wrong invite code." }, { status: 403 });
   }
-  if (!/^\S+@\S+\.\S+$/.test(email)) return Response.json({ error: "Проверьте email." }, { status: 400 });
-  if (password.length < 8) return Response.json({ error: "Пароль — минимум 8 символов." }, { status: 400 });
+  if (!/^\S+@\S+\.\S+$/.test(email)) return Response.json({ error: "Check the email address." }, { status: 400 });
+  if (password.length < 8) return Response.json({ error: "Password must be at least 8 characters." }, { status: 400 });
 
   const { error } = await supabaseAdmin().auth.admin.createUser({ email, password, email_confirm: true });
   if (error) {
     const taken = /already|registered|exists/i.test(error.message);
     return Response.json(
-      { error: taken ? "Такой email уже зарегистрирован. Войдите." : "Не удалось создать аккаунт." },
+      { error: taken ? "This email is already registered. Sign in." : "Could not create the account." },
       { status: taken ? 409 : 500 },
     );
   }

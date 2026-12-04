@@ -3,7 +3,8 @@ import { analyzePhoto } from "./analyze";
 import { appUrl } from "./config";
 import { insertReport, uploadPhoto } from "./reports";
 import { supabaseAdmin } from "./supabase-server";
-import { STATUS, URGENCY, verdictText, type Report, type Urgency } from "./types";
+import { isInFloodZone } from "./flood-zone";
+import { STATUS, URGENCY, satelliteText, verdictText, type Report, type Urgency } from "./types";
 
 /** A photo and a location are treated as one report if they arrive within this window. */
 const PENDING_TTL_MS = 60 * 60 * 1000;
@@ -11,17 +12,17 @@ const PENDING_TTL_MS = 60 * 60 * 1000;
 const COMMENT_WINDOW_MS = 30 * 60 * 1000;
 
 const LOCATION_HINT =
-  "С телефона — кнопка ниже. С компьютера — координаты текстом (41.3111, 69.2797), ссылка из Google / Яндекс Карт или кнопка «Заявка на карте».";
+  "On a phone use the button below. On a computer send coordinates as text (40.5031, 68.0412), a Google / Yandex Maps link, or tap \"Report on map\".";
 const HELP =
-  `Отправьте фото затопления и геолокацию — в любом порядке.\n\n${LOCATION_HINT}\n\n` +
-  "Можно дописать текстом, что происходит: сколько людей, есть ли пострадавшие, телефон.\n" +
-  "/my — мои заявки и их статус";
+  `Send a photo of the flooding and your location, in any order.\n\n${LOCATION_HINT}\n\n` +
+  "You can add details as text: how many people, anyone injured, a phone number.\n" +
+  "/my - my reports and their status";
 
 /** Reply keyboard: share location, plus Mini App buttons when the app has a public https address. */
 function mainKeyboard(): Keyboard {
-  const kb = new Keyboard().requestLocation("📍 Отправить геолокацию");
+  const kb = new Keyboard().requestLocation("📍 Send location");
   const base = appUrl();
-  if (base) kb.row().webApp("📝 Заявка на карте", `${base}/report`).webApp("🗺 Карта", `${base}/map`);
+  if (base) kb.row().webApp("📝 Report on map", `${base}/report`).webApp("🗺 Map", `${base}/map`);
   return kb.resized();
 }
 
@@ -70,7 +71,7 @@ async function saveAndTryComplete(
     lng: claimed.lng!,
     photo_url: claimed.photo_url,
     analysis: {
-      water_level: claimed.water_level ?? "неизвестно",
+      water_level: claimed.water_level ?? "unknown",
       urgency: claimed.urgency ?? "yellow",
       description: claimed.description ?? "",
     },
@@ -82,17 +83,18 @@ async function saveAndTryComplete(
 }
 
 const ACCEPTED_TAIL =
-  "\n\nМожно дописать текстом детали: сколько людей, есть ли пострадавшие, телефон. " +
-  "Я сообщу, когда заявку возьмут в работу.";
+  "\n\nYou can add details as text: how many people, anyone injured, a phone number. " +
+  "I will message you when a dispatcher takes the report.";
 
 function acceptedText(p: Pending): string {
   return (
-    "✅ Заявка принята и уже на карте.\n\n" +
+    "✅ Report received and already on the map.\n\n" +
     verdictText({
       urgency: p.urgency ?? "yellow",
-      water_level: p.water_level ?? "неизвестно",
+      water_level: p.water_level ?? "unknown",
       description: p.description ?? "",
     }) +
+    `\n\n${satelliteText(isInFloodZone(p.lat!, p.lng!))}` +
     ACCEPTED_TAIL
   );
 }
@@ -126,7 +128,7 @@ async function onPhoto(ctx: Context, token: string) {
     await ctx.reply(acceptedText(done), { reply_markup: mainKeyboard() });
   } else {
     await ctx.reply(
-      `${verdictText(analysis)}\n\n📍 Теперь отправьте геолокацию, чтобы спасатели знали, куда ехать.\n${LOCATION_HINT}`,
+      `${verdictText(analysis)}\n\n📍 Now send your location so rescuers know where to go.\n${LOCATION_HINT}`,
       { reply_markup: mainKeyboard() },
     );
   }
@@ -160,7 +162,7 @@ async function onLocation(ctx: Context, coords?: { lat: number; lng: number }) {
   const lng = coords?.lng ?? ctx.message!.location!.longitude;
   const done = await saveAndTryComplete(ctx.chat!.id, { lat, lng });
 
-  await ctx.reply(done ? acceptedText(done) : "📍 Геолокация получена. Теперь отправьте фото затопления.", {
+  await ctx.reply(done ? acceptedText(done) : "📍 Location received. Now send a photo of the flooding.", {
     reply_markup: mainKeyboard(),
   });
 }
@@ -182,8 +184,8 @@ async function onComment(ctx: Context, text: string) {
   if (pending) {
     const merged = [pending.comment, comment].filter(Boolean).join("\n").slice(0, 500);
     await saveAndTryComplete(chatId, { comment: merged });
-    const missing = pending.photo_url ? "геолокацию" : pending.lat !== null ? "фото" : "фото и геолокацию";
-    await ctx.reply(`📝 Записал. Осталось отправить ${missing}.`, { reply_markup: mainKeyboard() });
+    const missing = pending.photo_url ? "your location" : pending.lat !== null ? "a photo" : "a photo and your location";
+    await ctx.reply(`📝 Noted. Still needed: ${missing}.`, { reply_markup: mainKeyboard() });
     return;
   }
 
@@ -200,12 +202,12 @@ async function onComment(ctx: Context, text: string) {
     const merged = [last.reports?.comment, comment].filter(Boolean).join("\n").slice(0, 500);
     const { error } = await db.from("reports").update({ comment: merged }).eq("id", last.report_id);
     if (error) throw error;
-    await ctx.reply("📝 Добавил к вашей заявке. Диспетчер это увидит.", { reply_markup: mainKeyboard() });
+    await ctx.reply("📝 Added to your report. The dispatcher will see it.", { reply_markup: mainKeyboard() });
     return;
   }
 
   await saveAndTryComplete(chatId, { comment });
-  await ctx.reply("📝 Записал. Теперь отправьте фото и геолокацию — без них заявка не попадёт на карту.", {
+  await ctx.reply("📝 Noted. Now send a photo and your location - without them the report cannot reach the map.", {
     reply_markup: mainKeyboard(),
   });
 }
@@ -222,14 +224,14 @@ async function onMyReports(ctx: Context) {
 
   const reports = (data ?? []).map((row) => row.reports).filter((r) => r !== null);
   if (reports.length === 0) {
-    await ctx.reply("У вас пока нет заявок. Отправьте фото затопления и геолокацию.", {
+    await ctx.reply("You have no reports yet. Send a photo of the flooding and your location.", {
       reply_markup: mainKeyboard(),
     });
     return;
   }
 
   const lines = reports.map((r, i) => {
-    const time = new Date(r.created_at).toLocaleString("ru-RU", {
+    const time = new Date(r.created_at).toLocaleString("en-GB", {
       timeZone: "Asia/Tashkent",
       day: "numeric",
       month: "short",
@@ -239,8 +241,8 @@ async function onMyReports(ctx: Context) {
     return `${i + 1}. ${URGENCY[r.urgency].emoji} ${time} — ${STATUS[r.status].label}\n${r.description ?? ""}`;
   });
   const base = appUrl();
-  await ctx.reply(`Ваши последние заявки:\n\n${lines.join("\n\n")}`, {
-    reply_markup: base ? new InlineKeyboard().webApp("🗺 Открыть карту", `${base}/map`) : undefined,
+  await ctx.reply(`Your latest reports:\n\n${lines.join("\n\n")}`, {
+    reply_markup: base ? new InlineKeyboard().webApp("🗺 Open map", `${base}/map`) : undefined,
   });
 }
 
@@ -254,7 +256,7 @@ export function getBot(): Bot {
   const b = new Bot(token);
 
   b.command("start", (ctx) =>
-    ctx.reply(`🆘 SOS-карта наводнений. Заявка сразу появится на карте у спасателей.\n\n${HELP}`, {
+    ctx.reply(`🆘 SOS Flood Map. Your report appears on the rescuers\' map right away.\n\n${HELP}`, {
       reply_markup: mainKeyboard(),
     }),
   );
@@ -271,7 +273,7 @@ export function getBot(): Bot {
   b.catch(async (err) => {
     console.error("bot error:", err.error);
     try {
-      await err.ctx.reply("Не получилось обработать сообщение. Попробуйте ещё раз.");
+      await err.ctx.reply("Could not process the message. Please try again.");
     } catch {
       // Nothing else to do if Telegram itself is unreachable.
     }

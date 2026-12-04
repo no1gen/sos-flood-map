@@ -6,7 +6,7 @@ const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODEL = process.env.OPENROUTER_MODEL || "anthropic/claude-opus-5.5";
 const TIMEOUT_MS = 40_000;
 
-const WATER_LEVELS = ["нет воды", "по щиколотку", "по колено", "по пояс", "выше пояса"] as const;
+const WATER_LEVELS = ["no water", "ankle-deep", "knee-deep", "waist-deep", "above waist"] as const;
 const URGENCIES = ["red", "yellow", "green"] as const;
 
 const AnalysisSchema = z.object({
@@ -26,23 +26,23 @@ const JSON_SCHEMA = {
   additionalProperties: false,
 };
 
-const SYSTEM = `Ты помогаешь диспетчерам службы спасения во время наводнения в Ташкенте.
-Жители присылают фото с места. По фото оцени обстановку, чтобы диспетчер решил, куда ехать первым.
+const SYSTEM = `You help emergency dispatchers during a flood in Uzbekistan.
+Residents send photos from the scene. Assess the photo so a dispatcher can decide where to go first.
 
 urgency:
-- red — угроза жизни: вода по пояс и выше, люди или машины в воде, сильное течение, затоплены жилые комнаты.
-- yellow — вода от щиколотки до колена, проезд затруднён, вода подходит к домам, ситуация может ухудшиться.
-- green — лужи, мокрый асфальт, угрозы нет, либо на фото вообще нет затопления.
+- red - threat to life: water waist-deep or higher, people or vehicles in the water, strong current, flooded living rooms.
+- yellow - water ankle- to knee-deep, roads hard to pass, water reaching houses, the situation may get worse.
+- green - puddles, wet asphalt, no threat, or no flooding visible at all.
 
-water_level — глубина воды относительно человека, по самому глубокому месту, которое видно.
-description — одно-два предложения по-русски: что видно на фото и что важно знать спасателям. Без догадок о том, чего на фото нет.
+water_level - depth relative to a person, at the deepest place visible.
+description - one or two sentences in English: what is visible and what rescuers need to know. Do not guess about things that are not in the photo.
 
-Ответ — только JSON с полями water_level, urgency, description.`;
+Answer with JSON only: water_level, urgency, description.`;
 
 export const FALLBACK_ANALYSIS: Analysis = {
-  water_level: "неизвестно",
+  water_level: "unknown",
   urgency: "yellow",
-  description: "Автоанализ фото недоступен. Нужна ручная проверка диспетчером.",
+  description: "Automatic photo analysis is unavailable. A dispatcher must check this report manually.",
 };
 
 export type ImageMediaType = "image/jpeg" | "image/png" | "image/webp";
@@ -85,7 +85,7 @@ export async function analyzePhoto(
                 type: "image_url",
                 image_url: { url: `data:${mediaType};base64,${image.toString("base64")}` },
               },
-              { type: "text", text: "Оцени это фото." },
+              { type: "text", text: "Assess this photo." },
             ],
           },
         ],

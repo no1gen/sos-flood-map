@@ -1,132 +1,146 @@
 import Link from "next/link";
 import LiveStats from "@/components/LiveStats";
 import { BOT_URL, BOT_USERNAME } from "@/lib/config";
-import { URGENCY } from "@/lib/types";
+import impact from "@/public/data/impact.json";
 
-const STEPS = [
+const PARTS = [
   {
-    title: "Житель отправляет фото и место",
-    text: "В Telegram-боте или на сайте. Фото и геолокация в любом порядке, без регистрации.",
+    title: "Hazard",
+    question: "Where is the water, and how deep?",
+    text: "Sentinel-1 radar sees through clouds. We compare an image before the flood with one after it and mark what turned into open water. Depth comes from the flood outline and the Copernicus 30 m elevation model.",
   },
   {
-    title: "ИИ оценивает срочность",
-    text: "Claude смотрит на фото и за несколько секунд определяет уровень воды и срочность: красная, жёлтая или зелёная.",
+    title: "Exposure",
+    question: "What is inside the flooded area?",
+    text: "People from WorldPop, buildings and roads from OpenStreetMap, cropland from ESA WorldCover, all overlaid on the flood extent.",
   },
   {
-    title: "Диспетчер видит точку на карте",
-    text: "Заявка появляется на карте без перезагрузки. Красные сверху. Диспетчер берёт её в работу, житель получает уведомление.",
+    title: "Vulnerability",
+    question: "How badly is each thing hit?",
+    text: "Depth decides the damage. We apply the JRC depth-damage curves for Asia to every building, road segment and field.",
+  },
+  {
+    title: "Impact",
+    question: "What is the total loss?",
+    text: "Hazard, exposure and vulnerability combined into numbers a response team can act on.",
   },
 ];
 
+const fmt = (n: number | undefined) => (typeof n === "number" ? n.toLocaleString("en-US") : "—");
+
 export default function Home() {
+  // Empty until the analysis scripts have been run and published.
+  const data = impact as {
+    hazard?: { flooded_km2: number };
+    exposure?: { people: number; buildings: number; roads_km: number; cropland_ha: number };
+  };
+  const headline = [
+    { value: fmt(data.hazard?.flooded_km2), label: "km² flooded" },
+    { value: fmt(data.exposure?.people), label: "people exposed" },
+    { value: fmt(data.exposure?.buildings), label: "buildings affected" },
+    { value: fmt(data.exposure?.roads_km), label: "km of roads" },
+    { value: fmt(data.exposure?.cropland_ha), label: "ha of cropland" },
+  ];
+
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-        <span className="font-semibold">🆘 SOS-карта наводнений</span>
+        <span className="font-semibold">🆘 SOS Flood Map</span>
         <nav className="flex items-center gap-4 text-sm text-slate-600">
+          <Link href="/analysis" className="hover:text-slate-900">
+            Analysis
+          </Link>
           <Link href="/map" className="hover:text-slate-900">
-            Карта
+            Live reports
           </Link>
           <Link href="/dashboard" className="hover:text-slate-900">
-            Диспетчерам
+            Dispatchers
           </Link>
         </nav>
       </header>
 
       <main className="mx-auto max-w-5xl px-4 pb-16">
-        <section className="py-10 sm:py-16">
-          <h1 className="max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-            Спасатели видят, где вода опаснее всего — через секунды после фото
+        <section className="py-10 sm:py-14">
+          <p className="text-sm font-semibold tracking-wide text-blue-700 uppercase">
+            Uzspace Hackathon · Analysis of Flood Impact
+          </p>
+          <h1 className="mt-2 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+            From a satellite pass to a damage estimate, checked by people on the ground
           </h1>
           <p className="mt-4 max-w-2xl text-lg text-slate-600">
-            Во время наводнения звонков больше, чем операторов. Житель отправляет фото и точку, ИИ оценивает
-            срочность, заявка сразу встаёт на карту штаба.
+            We map a flood from Sentinel-1 radar, count who and what is inside it, estimate the damage, and
+            cross-check the satellite map with geotagged photos that residents send through a Telegram bot.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            <Link
-              href="/report"
-              className="rounded-xl bg-red-600 px-5 py-3 font-semibold text-white hover:bg-red-700"
-            >
-              Сообщить о затоплении
+            <Link href="/analysis" className="rounded-xl bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">
+              Open the flood analysis
+            </Link>
+            <Link href="/report" className="rounded-xl bg-red-600 px-5 py-3 font-semibold text-white hover:bg-red-700">
+              Report flooding
             </Link>
             <a
               href={BOT_URL}
               target="_blank"
               rel="noreferrer"
-              className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white hover:bg-slate-800"
-            >
-              Открыть бота @{BOT_USERNAME}
-            </a>
-            <Link
-              href="/map"
               className="rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-900 hover:bg-slate-100"
             >
-              Смотреть карту
-            </Link>
+              Telegram bot @{BOT_USERNAME}
+            </a>
           </div>
-          <p className="mt-3 text-sm text-slate-500">При угрозе жизни сразу звоните 101 или 112.</p>
         </section>
 
-        <section aria-label="Сейчас на карте">
-          <LiveStats />
+        <section aria-labelledby="case">
+          <h2 id="case" className="text-sm font-semibold text-slate-500">
+            Case study: Sardoba dam failure, Syrdarya region, Uzbekistan, 1 May 2020
+          </h2>
+          <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {headline.map((h) => (
+              <div key={h.label} className="rounded-xl border border-slate-200 bg-white p-4">
+                <dd className="text-2xl font-semibold tabular-nums">{h.value}</dd>
+                <dt className="mt-1 text-sm text-slate-600">{h.label}</dt>
+              </div>
+            ))}
+          </dl>
         </section>
 
         <section className="mt-14">
-          <h2 className="text-2xl font-semibold">Как это работает</h2>
-          <ol className="mt-5 grid gap-4 sm:grid-cols-3">
-            {STEPS.map((step, i) => (
-              <li key={step.title} className="rounded-xl border border-slate-200 bg-white p-5">
-                <span className="text-sm font-semibold text-slate-400">Шаг {i + 1}</span>
-                <h3 className="mt-1 font-semibold">{step.title}</h3>
-                <p className="mt-2 text-sm text-slate-600">{step.text}</p>
+          <h2 className="text-2xl font-semibold">How the analysis works</h2>
+          <ol className="mt-5 grid gap-4 sm:grid-cols-2">
+            {PARTS.map((part, i) => (
+              <li key={part.title} className="rounded-xl border border-slate-200 bg-white p-5">
+                <span className="text-sm font-semibold text-slate-400">
+                  {i + 1}. {part.title}
+                </span>
+                <h3 className="mt-1 font-semibold">{part.question}</h3>
+                <p className="mt-2 text-sm text-slate-600">{part.text}</p>
               </li>
             ))}
           </ol>
         </section>
 
         <section className="mt-14">
-          <h2 className="text-2xl font-semibold">Три уровня срочности</h2>
-          <ul className="mt-5 grid gap-4 sm:grid-cols-3">
-            {(["red", "yellow", "green"] as const).map((key) => (
-              <li key={key} className="rounded-xl border border-slate-200 bg-white p-5">
-                <span
-                  className="inline-block rounded-full px-3 py-1 text-sm font-semibold text-white"
-                  style={{ background: URGENCY[key].color }}
-                >
-                  {URGENCY[key].label}
-                </span>
-                <p className="mt-3 text-sm text-slate-600">{URGENCY[key].advice}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="mt-14 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-200 bg-white p-6">
-            <h2 className="text-xl font-semibold">Жителям</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Отправьте фото и место. В ответ — оценка срочности и совет, что делать. В Telegram придёт сообщение,
-              когда заявку возьмут в работу. Команда /my показывает ваши заявки.
-            </p>
-            <Link href="/report" className="mt-4 inline-block text-sm font-semibold text-red-700 hover:underline">
-              Сообщить о затоплении →
-            </Link>
+          <h2 className="text-2xl font-semibold">Ground truth from residents</h2>
+          <p className="mt-2 max-w-2xl text-slate-600">
+            A satellite passes every few days. People are there every minute. Residents send a photo and a location;
+            an AI model rates the water level and urgency; each report is checked against the satellite flood extent
+            and shown to dispatchers in real time.
+          </p>
+          <div className="mt-5">
+            <LiveStats />
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-6">
-            <h2 className="text-xl font-semibold">Диспетчерам</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Карта и список в реальном времени, фильтр по статусу, комментарии жителей. Смена статуса одним
-              нажатием — житель узнаёт об этом сразу.
-            </p>
-            <Link href="/dashboard" className="mt-4 inline-block text-sm font-semibold text-slate-900 hover:underline">
-              Войти в панель →
+          <div className="mt-5 flex flex-wrap gap-4 text-sm font-semibold">
+            <Link href="/map" className="text-slate-900 hover:underline">
+              Live report map →
+            </Link>
+            <Link href="/dashboard" className="text-slate-900 hover:underline">
+              Dispatcher dashboard →
             </Link>
           </div>
         </section>
       </main>
 
       <footer className="border-t border-slate-200 py-6 text-center text-sm text-slate-500">
-        SOS-карта наводнений · хакатон-прототип · Ташкент
+        SOS Flood Map · Uzspace Hackathon 2026 · Contains modified Copernicus Sentinel data
       </footer>
     </div>
   );

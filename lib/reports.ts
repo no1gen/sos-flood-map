@@ -1,5 +1,6 @@
 import { Api } from "grammy";
 import { analyzePhoto, type ImageMediaType } from "./analyze";
+import { isInFloodZone } from "./flood-zone";
 import { PHOTO_BUCKET, supabaseAdmin } from "./supabase-server";
 import { STATUS, URGENCY, type Analysis, type Report, type Source, type Status } from "./types";
 
@@ -49,6 +50,8 @@ export async function insertReport(input: {
       description: input.analysis.description,
       comment: input.comment?.trim() || null,
       source: input.source,
+      // Cross-check against the satellite flood extent.
+      in_flood_zone: isInFloodZone(input.lat, input.lng),
     })
     .select()
     .single<Report>();
@@ -82,9 +85,9 @@ export async function createReportFromPhoto(input: {
 }
 
 const STATUS_MESSAGE: Record<Status, string> = {
-  new: "🔄 Ваша заявка снова открыта. Спасатели вернутся к ней.",
-  in_progress: "🚒 Вашу заявку взяли в работу. Помощь уже в пути.",
-  done: "✅ Ваша заявка закрыта. Если нужна помощь — отправьте новое фото.",
+  new: "🔄 Your report was reopened. Rescuers will return to it.",
+  in_progress: "🚒 Your report was taken by a dispatcher. Help is on the way.",
+  done: "✅ Your report is resolved. If you still need help, send a new photo.",
 };
 
 /** Changes the status and tells the resident who sent the report, if it came from Telegram. */
@@ -108,7 +111,7 @@ export async function setReportStatus(id: string, status: Status): Promise<Repor
     const u = URGENCY[data.urgency];
     await notifyChat(
       owner.chat_id,
-      `${STATUS_MESSAGE[status]}\n\n${u.emoji} ${data.description ?? ""}\nСтатус: ${STATUS[status].label}`,
+      `${STATUS_MESSAGE[status]}\n\n${u.emoji} ${data.description ?? ""}\nStatus: ${STATUS[status].label}`,
     );
   }
   return data;

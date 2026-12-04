@@ -1,7 +1,7 @@
 import type { ImageMediaType } from "@/lib/analyze";
 import { createReportFromPhoto, notifyChat } from "@/lib/reports";
 import { verifyInitData } from "@/lib/telegram-auth";
-import { URGENCY, verdictText } from "@/lib/types";
+import { URGENCY, satelliteText, verdictText } from "@/lib/types";
 
 export const maxDuration = 60;
 
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   try {
     form = await request.formData();
   } catch {
-    return bad("Ожидается форма с фото.");
+    return bad("Expected a form with a photo.");
   }
 
   const photo = form.get("photo");
@@ -30,11 +30,11 @@ export async function POST(request: Request) {
   const comment = String(form.get("comment") ?? "").slice(0, 500);
   const initData = String(form.get("initData") ?? "");
 
-  if (!(photo instanceof File) || photo.size === 0) return bad("Добавьте фото.");
-  if (!ALLOWED.includes(photo.type as ImageMediaType)) return bad("Фото должно быть JPEG, PNG или WebP.");
-  if (photo.size > MAX_PHOTO_BYTES) return bad("Фото больше 4 МБ.", 413);
+  if (!(photo instanceof File) || photo.size === 0) return bad("Add a photo.");
+  if (!ALLOWED.includes(photo.type as ImageMediaType)) return bad("The photo must be JPEG, PNG or WebP.");
+  if (photo.size > MAX_PHOTO_BYTES) return bad("The photo is larger than 4 MB.", 413);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    return bad("Укажите точку на карте.");
+    return bad("Mark the place on the map.");
   }
 
   // Inside Telegram the page proves who the user is, so the report gets an owner and status updates.
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       chatId,
     });
 
-    if (chatId) await notifyChat(chatId, `✅ Заявка принята и уже на карте.\n\n${verdictText(analysis)}`);
+    if (chatId) await notifyChat(chatId, `✅ Report received and already on the map.\n\n${verdictText(analysis)}\n\n${satelliteText(report.in_flood_zone)}`);
 
     return Response.json({
       id: report.id,
@@ -61,9 +61,10 @@ export async function POST(request: Request) {
       description: analysis.description,
       advice: URGENCY[analysis.urgency].advice,
       fallback: analysis.fallback,
+      in_flood_zone: report.in_flood_zone,
     });
   } catch (error) {
     console.error("POST /api/reports:", error);
-    return bad("Не удалось сохранить заявку. Попробуйте ещё раз.", 500);
+    return bad("Could not save the report. Please try again.", 500);
   }
 }
