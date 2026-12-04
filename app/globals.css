@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+body {
+  background: #ffffff;
+  color: #0f172a;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    Arial,
+    sans-serif;
+}
+
+/* A report that has just arrived over Realtime */
+.report-fresh {
+  animation: report-fresh 1.5s ease-in-out 4;
+}
+
+@keyframes report-fresh {
+  50% {
+    background: #fef3c7;
+  }
+}
+
+/* Leaflet popup content */
+.report-popup img {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  background: #e2e8f0;
+}
+
+.report-popup-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.report-popup-badge {
+  color: #ffffff;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.report-popup-level {
+  margin-top: 6px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.report-popup p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #334155;
+}
