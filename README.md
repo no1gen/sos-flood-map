@@ -6,14 +6,15 @@ Live demo: https://sos-flood-map.vercel.app · Telegram bot: [@floodanalysbot](h
 
 ## Team
 
-> **TODO (team): fill this in before submission. The rules require it.**
+**Team name: Nexora Studio**
 
 | Name | Role in the project |
 | --- | --- |
-| _name_ | _team leader, …_ |
-| _name_ | _…_ |
-
-Team name: _TODO_
+| MuhammadAli | Backend and data |
+| Baxodir | Developer |
+| Maxmud | Planning and pitch |
+| Nizom | Design |
+| Xayrulloh | AI |
 
 ## What it does
 
@@ -181,14 +182,16 @@ HTTPS address, so test it on a deployment: `npm run webhook -- https://<your-app
 
 ## Use of AI tools
 
-> **TODO (team): edit this section so it is accurate, and add your own contribution.** The rules require
-> AI-generated components to be identified and the team to explain its own work.
-
 - **AI inside the product:** a Claude vision model rates residents' photos (water level, urgency, description).
 - **AI used to build it:** the code in this repository (analysis scripts, web app, bot) and the first draft of
   this README were generated with an AI coding assistant (Claude Code), directed and reviewed by the team.
-- **Team contribution:** _TODO — e.g. choice of challenge approach and case study, data sources, review and
-  checking of methods and numbers, testing, video and presentation._
+- **Team contribution:**
+  - MuhammadAli (backend and data): chose the case study and the data sources, directed the analysis and the
+    backend, set up the database, hosting and the bot, tested the deployed product.
+  - Baxodir (developer): development and testing of the web app.
+  - Maxmud (planning and pitch): project plan, presentation and demo video.
+  - Nizom (design): visual direction of the site.
+  - Xayrulloh (AI): the photo-analysis part, its prompt and output checks.
 
 ## Demo photo credits
 
