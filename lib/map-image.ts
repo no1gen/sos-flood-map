@@ -26,6 +26,7 @@ export function isInStudyArea(lat: number, lng: number): boolean {
 /**
  * Picture for a bot reply: the satellite flood map with a pin at the given point.
  * The base picture is in plain longitude/latitude, so the pin position is linear arithmetic.
+ * No text is drawn: serverless functions have no fonts installed, so the caption carries the words.
  * Returns null when the point is outside the mapped area.
  */
 export async function floodMapWithPin(lat: number, lng: number, color = "#dc2626"): Promise<Buffer | null> {
@@ -37,9 +38,6 @@ export async function floodMapWithPin(lat: number, lng: number, color = "#dc2626
     `<svg xmlns="http://www.w3.org/2000/svg" width="${base.width}" height="${base.height}">
       <circle cx="${x}" cy="${y}" r="46" fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="3"/>
       <circle cx="${x}" cy="${y}" r="15" fill="${color}" stroke="#ffffff" stroke-width="5"/>
-      <rect x="24" y="${base.height - 78}" width="470" height="54" rx="27" fill="#13211f" fill-opacity="0.82"/>
-      <circle cx="54" cy="${base.height - 51}" r="10" fill="#1b4fd6"/>
-      <text x="74" y="${base.height - 43}" font-family="sans-serif" font-size="22" fill="#ffffff">Flood extent, Sentinel-1, 5 May 2020</text>
     </svg>`,
   );
   return sharp(await baseImage())
