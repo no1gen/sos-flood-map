@@ -212,3 +212,10 @@ body {
   color: #4d3d08;
   white-space: pre-line;
 }
+
+/* Phones: the report panel is a bottom sheet, so the map credit sits just above it. */
+@media (max-width: 767px) {
+  .map-with-sheet .maplibregl-ctrl-bottom-right {
+    bottom: calc(44dvh + 0.75rem);
+  }
+}

@@ -34,9 +34,9 @@ const pct = (n: number | undefined) => (typeof n === "number" ? `${Math.round(n 
 function Chapter({ children, first = false }: { children: React.ReactNode; first?: boolean }) {
   const reduce = useReducedMotion();
   return (
-    <section className={`flex min-h-[100dvh] items-center px-4 md:px-10 ${first ? "pt-20" : ""}`}>
+    <section className={`flex min-h-[100dvh] items-end px-3 pb-4 md:items-center md:px-10 md:pb-0 ${first ? "md:pt-20" : ""}`}>
       <motion.div
-        className="panel w-full max-w-[30rem] p-6 md:p-8"
+        className="panel w-full max-w-[30rem] p-5 md:p-8"
         initial={reduce || first ? false : { opacity: 0, y: 28 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.4 }}
@@ -51,7 +51,7 @@ function Chapter({ children, first = false }: { children: React.ReactNode; first
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div>
-      <div className="font-mono text-3xl font-semibold tracking-tight md:text-4xl">{value}</div>
+      <div className="font-mono text-2xl font-semibold tracking-tight md:text-4xl">{value}</div>
       <div className="mt-1 text-sm text-ink-soft">{label}</div>
     </div>
   );
@@ -99,6 +99,7 @@ export default function FloodStory({ data }: { data: Headline }) {
       <div className="sticky top-0 h-[100dvh] w-full overflow-hidden">
         <MapCanvas
           className="h-full w-full"
+          panel="left"
           interactive={false}
           view={CAMERA[0] as unknown as { center: [number, number]; zoom: number; pitch: number; bearing: number }}
           onReady={(m) => {
@@ -108,7 +109,7 @@ export default function FloodStory({ data }: { data: Headline }) {
           }}
         />
         {/* Soft mist on the text side keeps the copy readable over imagery. */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-mist/75 via-mist/20 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-mist/70 via-mist/10 to-transparent md:bg-gradient-to-r md:from-mist/75 md:via-mist/20" />
       </div>
 
       <div className="relative -mt-[100dvh]">
@@ -116,7 +117,7 @@ export default function FloodStory({ data }: { data: Headline }) {
           <p className="text-xs font-semibold tracking-[0.14em] text-water uppercase">
             Uzspace Hackathon 2026 · Analysis of Flood Impact
           </p>
-          <h1 className="mt-3 text-4xl leading-[1.02] font-semibold tracking-tight md:text-5xl">
+          <h1 className="mt-3 text-[2rem] leading-[1.05] font-semibold tracking-tight md:text-5xl">
             See a flood from orbit. Confirm it from the street.
           </h1>
           <p className="mt-4 text-base leading-relaxed text-ink-soft">

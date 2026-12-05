@@ -17,6 +17,7 @@ import {
 } from "@/lib/types";
 import MapCanvas from "./MapCanvas";
 
+type GeoJSONSourceData = Parameters<GeoJSONSource["setData"]>[0] & object;
 type StatusFilter = "active" | "all" | "done";
 const FILTERS: { id: StatusFilter; label: string }[] = [
   { id: "active", label: "Active" },
@@ -83,7 +84,7 @@ function popupNode(report: Report): HTMLElement {
   return root;
 }
 
-function toGeoJSON(reports: Report[]): GeoJSON.FeatureCollection {
+function toGeoJSON(reports: Report[]): GeoJSONSourceData {
   return {
     type: "FeatureCollection",
     features: reports.map((r) => ({
@@ -295,9 +296,9 @@ export default function ReportsBoard({
 
   return (
     <div className="relative h-[100dvh] overflow-hidden bg-mist">
-      <MapCanvas className="absolute inset-0" view={{ zoom: 9.6, pitch: 40 }} onReady={onMapReady} />
+      <MapCanvas className="absolute inset-0" panel="right" view={{ center: [68.56, 40.6], zoom: 9.6, pitch: 40 }} onReady={onMapReady} />
 
-      <aside className="panel absolute inset-x-3 bottom-3 flex max-h-[52dvh] flex-col overflow-hidden md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[400px]">
+      <aside className="panel absolute inset-x-3 bottom-3 flex max-h-[44dvh] flex-col overflow-hidden md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[400px]">
         <header className="border-b border-line/70 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <Link href="/" className="font-semibold tracking-tight hover:underline">

@@ -168,7 +168,7 @@ export default function ReportForm() {
           </div>
         </main>
       ) : (
-        <main className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-8 md:px-6 lg:grid-cols-[1fr_1.15fr]">
+        <main className="mx-auto grid max-w-[1400px] gap-5 px-3 pt-4 md:pt-8 md:px-6 lg:grid-cols-[1fr_1.15fr]">
           <form onSubmit={submit} className="order-2 space-y-6 lg:order-1">
             <div>
               <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Report flooding</h1>
@@ -227,10 +227,10 @@ export default function ReportForm() {
           </form>
 
           <div className="order-1 lg:order-2">
-            <div className="relative h-[46dvh] overflow-hidden rounded-[14px] border border-line lg:sticky lg:top-6 lg:h-[calc(100dvh-7.5rem)]">
+            <div className="relative h-[42dvh] overflow-hidden rounded-[14px] border border-line lg:sticky lg:top-6 lg:h-[calc(100dvh-7.5rem)]">
               <MapCanvas className="absolute inset-0" view={{ zoom: 9.4, pitch: 20, bearing: 0 }} labels={false} onReady={onReady} />
-              <div className="panel absolute inset-x-3 top-3 flex items-center justify-between gap-3 px-4 py-2.5">
-                <span className="text-sm">
+              <div className="panel absolute top-2.5 right-2.5 left-14 flex items-center justify-between gap-3 px-4 py-2.5">
+                <span className="text-xs sm:text-sm">
                   {point ? (
                     <span className="font-mono">
                       {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
@@ -239,7 +239,7 @@ export default function ReportForm() {
                     "Tap the map to mark the place"
                   )}
                 </span>
-                <button type="button" onClick={locate} disabled={locating} className="btn btn-ink btn-sm disabled:opacity-60">
+                <button type="button" onClick={locate} disabled={locating} className="btn btn-ink btn-sm shrink-0 disabled:opacity-60">
                   {locating ? "Locating" : "Use my location"}
                 </button>
               </div>

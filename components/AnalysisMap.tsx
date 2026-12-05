@@ -40,6 +40,16 @@ type LayerId = (typeof LAYERS)[number]["id"];
 const PARTS = ["Hazard", "Exposure", "Vulnerability", "Impact", "Validation"] as const;
 type Part = (typeof PARTS)[number];
 
+type View = { center: [number, number]; zoom: number; pitch: number; bearing: number };
+// Each part of the analysis has a camera angle that shows it best.
+const VIEWS: Record<Part, View> = {
+  Hazard: { center: [68.54, 40.59], zoom: 10.2, pitch: 60, bearing: -25 },
+  Exposure: { center: [68.57, 40.57], zoom: 11, pitch: 50, bearing: 30 },
+  Vulnerability: { center: [68.56, 40.6], zoom: 11.4, pitch: 45, bearing: -40 },
+  Impact: { center: [68.52, 40.55], zoom: 9.8, pitch: 35, bearing: 10 },
+  Validation: { center: [68.55, 40.58], zoom: 9.6, pitch: 0, bearing: 0 },
+};
+
 const fmt = (n: number | undefined) => (typeof n === "number" ? n.toLocaleString("en-US") : "n/a");
 const load = async <T,>(name: string): Promise<T | null> => {
   try {
@@ -53,7 +63,7 @@ const load = async <T,>(name: string): Promise<T | null> => {
 function Big({ value, unit, label }: { value: string; unit?: string; label: string }) {
   return (
     <div className="border-t border-line/70 pt-3">
-      <div className="font-mono text-3xl font-semibold tracking-tight tabular-nums">
+      <div className="font-mono text-2xl font-semibold tracking-tight tabular-nums md:text-3xl">
         {value}
         {unit && <span className="ml-1 text-base font-medium text-ink-soft">{unit}</span>}
       </div>
@@ -91,6 +101,7 @@ export default function AnalysisMap() {
 
   const onReady = useCallback(async (m: MapLibreMap) => {
     map.current = m;
+    if (window.innerWidth < 768) m.jumpTo({ zoom: VIEWS.Hazard.zoom - 1.1 });
     addAnalysisLayers(m);
     const { data } = await supabaseBrowser()
       .from("reports")
@@ -134,24 +145,36 @@ export default function AnalysisMap() {
     } else setGroupVisible(m, id, next);
   };
 
-  // Each part of the analysis has a camera angle that shows it best.
   const show = (p: Part) => {
     setPart(p);
-    const views: Record<Part, { center: [number, number]; zoom: number; pitch: number; bearing: number }> = {
-      Hazard: { center: [68.54, 40.59], zoom: 10.2, pitch: 60, bearing: -25 },
-      Exposure: { center: [68.57, 40.57], zoom: 11, pitch: 50, bearing: 30 },
-      Vulnerability: { center: [68.56, 40.6], zoom: 11.4, pitch: 45, bearing: -40 },
-      Impact: { center: [68.52, 40.55], zoom: 9.8, pitch: 35, bearing: 10 },
-      Validation: { center: [68.55, 40.58], zoom: 9.6, pitch: 0, bearing: 0 },
-    };
-    map.current?.flyTo({ ...views[p], duration: 1800 });
+    const narrow = window.innerWidth < 768;
+    // A phone screen shows less ground, so the camera sits a little further back.
+    map.current?.flyTo({ ...VIEWS[p], zoom: VIEWS[p].zoom - (narrow ? 1.1 : 0), duration: 1800 });
   };
 
   return (
     <div className="relative h-[100dvh] overflow-hidden bg-mist">
-      <MapCanvas className="absolute inset-0" onReady={onReady} />
+      <MapCanvas className="absolute inset-0" panel="right" view={VIEWS.Hazard} onReady={onReady} />
 
       {/* Layer switches */}
+      {/* Phones: layer switches as chips along the top */}
+      <div className="absolute top-3 right-3 left-14 flex flex-wrap justify-end gap-1.5 md:hidden">
+        {LAYERS.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            aria-pressed={visible[l.id]}
+            onClick={() => toggle(l.id)}
+            className={`panel flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium ${
+              visible[l.id] ? "" : "opacity-55"
+            }`}
+          >
+            <span className="size-2.5 rounded-full" style={{ background: l.color }} />
+            {l.label}
+          </button>
+        ))}
+      </div>
+
       <div className="panel absolute bottom-3 left-3 hidden p-3 md:block">
         <fieldset className="space-y-1.5">
           <legend className="sr-only">Map layers</legend>
@@ -166,24 +189,24 @@ export default function AnalysisMap() {
         </fieldset>
       </div>
 
-      <aside className="panel absolute inset-x-3 bottom-3 flex max-h-[56dvh] flex-col overflow-hidden md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[420px]">
-        <header className="border-b border-line/70 px-5 pt-4 pb-3">
+      <aside className="panel absolute inset-x-3 bottom-3 flex max-h-[44dvh] flex-col overflow-hidden md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[420px]">
+        <header className="border-b border-line/70 px-4 pt-3 pb-3 md:px-5 md:pt-4">
           <Link href="/" className="text-xs font-medium text-ink-soft hover:text-ink">
             SOS Flood Map
           </Link>
-          <h1 className="mt-1 text-xl font-semibold tracking-tight">Sardoba dam failure, 1 May 2020</h1>
+          <h1 className="mt-0.5 text-lg font-semibold tracking-tight md:mt-1 md:text-xl">Sardoba dam failure, 1 May 2020</h1>
           {stats && (
             <p className="mt-1 text-xs text-ink-soft">
               Sentinel-1 radar, {stats.before.date} against {stats.after.date}, {stats.resolution_m} m grid
             </p>
           )}
-          <div className="mt-3 flex gap-1 overflow-x-auto text-xs font-medium">
+          <div className="mt-3 flex flex-wrap gap-1 text-xs font-medium">
             {PARTS.map((p) => (
               <button
                 key={p}
                 type="button"
                 onClick={() => show(p)}
-                className={`rounded-full px-3 py-1.5 whitespace-nowrap transition-colors ${
+                className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition-colors ${
                   part === p ? "bg-ink text-white" : "bg-mist text-ink-soft hover:text-ink"
                 }`}
               >
@@ -193,7 +216,7 @@ export default function AnalysisMap() {
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-5">
           {!loaded && (
             <div className="space-y-3">
               <div className="h-8 w-2/3 animate-pulse rounded bg-line/60" />
@@ -300,7 +323,7 @@ export default function AnalysisMap() {
           )}
         </div>
 
-        <footer className="flex gap-2 border-t border-line/70 px-5 py-3">
+        <footer className="flex gap-2 border-t border-line/70 px-4 py-2.5 md:px-5 md:py-3">
           <Link href="/map" className="btn btn-ink btn-sm">
             Live reports
           </Link>

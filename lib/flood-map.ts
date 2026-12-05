@@ -15,6 +15,17 @@ export const PLACES: { name: string; at: [number, number] }[] = [
  * Base style: Sentinel-2 cloudless mosaic draped over a 3D terrain model.
  * Both sources are open and need no key.
  */
+/**
+ * Screen space covered by the floating panel: on the right (or left) on desktop, at the bottom
+ * on phones. Passed to the map as padding so the camera centres on the part that is visible.
+ */
+export function panelPadding(side: "left" | "right") {
+  const none = { top: 0, bottom: 0, left: 0, right: 0 };
+  if (typeof window === "undefined") return none;
+  if (window.innerWidth < 768) return { ...none, bottom: Math.round(window.innerHeight * 0.42) };
+  return { ...none, [side]: Math.min(440, Math.round(window.innerWidth * 0.34)) };
+}
+
 export function baseStyle(): StyleSpecification {
   return {
     version: 8,
