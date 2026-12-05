@@ -81,5 +81,12 @@ export default function MapCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return <div ref={el} className={className} />;
+  // MapLibre's stylesheet forces `position: relative` on its container, which cancels
+  // `absolute inset-0` and collapses the map to zero height. The wrapper takes the caller's
+  // positioning and the map fills it.
+  return (
+    <div className={className}>
+      <div ref={el} className="h-full w-full" />
+    </div>
+  );
 }
