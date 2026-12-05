@@ -28,20 +28,20 @@ export default function LiveStats() {
 
   const active = rows?.filter((r) => r.status !== "done") ?? [];
   const stats = [
-    { label: "Critical now", value: active.filter((r) => r.urgency === "red").length, color: URGENCY.red.color },
-    { label: "Active reports", value: active.length, color: "#0f172a" },
+    { label: "Critical reports now", value: active.filter((r) => r.urgency === "red").length, color: URGENCY.red.color },
+    { label: "Active reports", value: active.length, color: "#13211f" },
     { label: "In progress", value: active.filter((r) => r.status === "in_progress").length, color: URGENCY.yellow.color },
     { label: "Resolved", value: rows?.filter((r) => r.status === "done").length ?? 0, color: URGENCY.green.color },
   ];
 
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-x-8 gap-y-8">
       {stats.map((s) => (
-        <div key={s.label} className="rounded-xl border border-slate-200 bg-white p-4">
-          <dd className="text-3xl font-semibold tabular-nums" style={{ color: s.color }}>
-            {rows ? s.value : "—"}
+        <div key={s.label} className="border-t border-line pt-4">
+          <dd className="font-mono text-4xl font-semibold tracking-tight tabular-nums" style={{ color: s.color }}>
+            {rows ? s.value : "…"}
           </dd>
-          <dt className="mt-1 text-sm text-slate-600">{s.label}</dt>
+          <dt className="mt-1 text-sm text-ink-soft">{s.label}</dt>
         </div>
       ))}
     </dl>

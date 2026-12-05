@@ -80,3 +80,13 @@ grant select on public.reports to authenticated;
 -- True when the report's location falls inside the satellite-derived flood extent.
 alter table public.reports add column in_flood_zone boolean;
 grant select (in_flood_zone) on public.reports to anon;
+
+-- Anti-spam: one row per counted action (bot photo, web report, sign-up attempt). Server only.
+create table public.rate_events (
+  id bigint generated always as identity primary key,
+  key text not null,
+  created_at timestamptz not null default now()
+);
+create index rate_events_key_time_idx on public.rate_events (key, created_at desc);
+alter table public.rate_events enable row level security;
+revoke all on public.rate_events from anon, authenticated;

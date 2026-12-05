@@ -33,3 +33,25 @@ export function isInFloodZone(lat: number, lng: number): boolean {
       : geometry.coordinates.some((polygon) => inPolygon(lng, lat, polygon)),
   );
 }
+
+/**
+ * Rough distance in km from a point to the nearest mapped flood water (0 when inside).
+ * Measured to polygon corners, which is accurate enough at this scale.
+ */
+export function distanceToFloodKm(lat: number, lng: number): number {
+  if (isInFloodZone(lat, lng)) return 0;
+  const features = (floodExtent as unknown as { features: FloodFeature[] }).features;
+  const kmPerDegLng = 111.32 * Math.cos((lat * Math.PI) / 180);
+  let best = Infinity;
+  const visit = (ring: Ring) => {
+    for (const [x, y] of ring) {
+      const d = Math.hypot((x - lng) * kmPerDegLng, (y - lat) * 110.57);
+      if (d < best) best = d;
+    }
+  };
+  for (const { geometry } of features) {
+    if (geometry.type === "Polygon") geometry.coordinates.forEach(visit);
+    else geometry.coordinates.forEach((polygon) => polygon.forEach(visit));
+  }
+  return best;
+}

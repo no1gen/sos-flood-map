@@ -8,20 +8,24 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "node --env-file=.env.local scripts/seed.mts",
-    "webhook": "node --env-file=.env.local scripts/set-webhook.mts"
+    "webhook": "node --env-file=.env.local scripts/set-webhook.mts",
+    "postinstall": "mkdir -p public/vendor && cp node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs public/vendor/"
   },
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.120.0",
+    "geist": "^1.9.2",
     "grammy": "^1.48.0",
-    "leaflet": "^1.9.4",
+    "maplibre-gl": "^6.21.0",
+    "motion": "^15.0.1",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/leaflet": "^1.9.23",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

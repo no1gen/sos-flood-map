@@ -1,14 +1,14 @@
 "use client";
 
-import "leaflet/dist/leaflet.css";
-import type * as Leaflet from "leaflet";
+import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import Link from "next/link";
 import Script from "next/script";
-import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
+import { addAnalysisLayers, setGroupVisible } from "@/lib/flood-map";
 import { URGENCY, satelliteText, type Urgency } from "@/lib/types";
+import MapCanvas from "./MapCanvas";
+import SiteNav from "./SiteNav";
 
-// Centre of the study area: Sardoba flood, Syrdarya region.
-const CENTER: [number, number] = [40.58, 68.56];
 const MAX_SIDE = 1280;
 
 interface Result {
@@ -40,51 +40,35 @@ export default function ReportForm() {
   const [file, setFile] = useState<File | null>(null);
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
   const [comment, setComment] = useState("");
+  // Honeypot: hidden from people, filled in by simple bots.
+  const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
 
-  const mapEl = useRef<HTMLDivElement>(null);
-  const map = useRef<Leaflet.Map | null>(null);
-  const leaflet = useRef<typeof Leaflet | null>(null);
-  const marker = useRef<Leaflet.CircleMarker | null>(null);
+  const map = useRef<MapLibreMap | null>(null);
+  const lib = useRef<typeof import("maplibre-gl") | null>(null);
+  const marker = useRef<Marker | null>(null);
+
+  const onReady = useCallback((m: MapLibreMap, l: typeof import("maplibre-gl")) => {
+    map.current = m;
+    lib.current = l;
+    marker.current = null;
+    addAnalysisLayers(m);
+    setGroupVisible(m, "buildings", false);
+    setGroupVisible(m, "roads", false);
+    m.setPaintProperty("flood-3d", "fill-extrusion-opacity", 0.45);
+    m.setPaintProperty("flood-3d", "fill-extrusion-height", 10);
+    m.getCanvas().style.cursor = "crosshair";
+    m.on("click", (e) => setPoint({ lat: e.lngLat.lat, lng: e.lngLat.lng }));
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    import("leaflet").then((L) => {
-      if (cancelled || !mapEl.current) return;
-      leaflet.current = L;
-      const m = L.map(mapEl.current).setView(CENTER, 10);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(m);
-      m.on("click", (e) => setPoint({ lat: e.latlng.lat, lng: e.latlng.lng }));
-      map.current = m;
-    });
-    return () => {
-      cancelled = true;
-      map.current?.remove();
-      map.current = null;
-      marker.current = null;
-    };
-  }, [result]);
-
-  useEffect(() => {
-    const L = leaflet.current;
     const m = map.current;
-    if (!L || !m || !point) return;
-    if (marker.current) marker.current.setLatLng(point);
-    else {
-      marker.current = L.circleMarker(point, {
-        radius: 10,
-        color: "#ffffff",
-        weight: 2,
-        fillColor: "#dc2626",
-        fillOpacity: 1,
-      }).addTo(m);
-    }
+    if (!m || !lib.current || !point) return;
+    if (marker.current) marker.current.setLngLat([point.lng, point.lat]);
+    else marker.current = new lib.current.Marker({ color: "#dc2626" }).setLngLat([point.lng, point.lat]).addTo(m);
   }, [point]);
 
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
@@ -100,7 +84,7 @@ export default function ReportForm() {
       (pos) => {
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setPoint(p);
-        map.current?.setView(p, 16);
+        map.current?.flyTo({ center: [p.lng, p.lat], zoom: 14, pitch: 30 });
         setLocating(false);
       },
       () => {
@@ -123,6 +107,7 @@ export default function ReportForm() {
       form.set("lat", String(point.lat));
       form.set("lng", String(point.lng));
       form.set("comment", comment);
+      form.set("website", website);
       form.set("initData", (window as TelegramWindow).Telegram?.WebApp?.initData ?? "");
       const res = await fetch("/api/reports", { method: "POST", body: form });
       const body = await res.json().catch(() => null);
@@ -135,130 +120,133 @@ export default function ReportForm() {
     }
   };
 
-  const telegramScript = (
-    <Script
-      src="https://telegram.org/js/telegram-web-app.js"
-      onLoad={() => {
-        const app = (window as TelegramWindow).Telegram?.WebApp;
-        app?.ready?.();
-        app?.expand?.();
-      }}
-    />
-  );
-
-  if (result) {
-    const u = URGENCY[result.urgency];
-    return (
-      <main className="mx-auto max-w-xl px-4 py-10">
-        {telegramScript}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-sm font-medium text-emerald-700">Report received and already on the map</p>
-          <div className="mt-3 flex items-center gap-2">
-            <span className="rounded-full px-3 py-1 text-sm font-semibold text-white" style={{ background: u.color }}>
-              {u.label}
-            </span>
-            <span className="text-sm text-slate-600">Water: {result.water_level}</span>
-          </div>
-          <p className="mt-3 text-slate-800">{result.description}</p>
-          <p className="mt-3 text-sm text-slate-600">{satelliteText(result.in_flood_zone)}</p>
-          <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-            <b>What to do:</b> {result.advice}
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Link href="/map" className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800">
-              Open map
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setResult(null);
-                setFile(null);
-                setPoint(null);
-                setComment("");
-              }}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
-            >
-              Another report
-            </button>
-          </div>
-        </div>
-      </main>
-    );
-  }
+  const reset = () => {
+    setResult(null);
+    setFile(null);
+    setPoint(null);
+    setComment("");
+  };
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-6">
-      {telegramScript}
-      <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">
-        ← SOS Flood Map
-      </Link>
-      <h1 className="mt-2 text-2xl font-semibold text-slate-900">Report flooding</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        A photo and a point on the map. Rescuers see your report right away. If life is in danger, call 101 or 112.
-      </p>
+    <div className="min-h-[100dvh] bg-mist pb-12">
+      <Script
+        src="https://telegram.org/js/telegram-web-app.js"
+        onLoad={() => {
+          const app = (window as TelegramWindow).Telegram?.WebApp;
+          app?.ready?.();
+          app?.expand?.();
+        }}
+      />
+      <SiteNav />
 
-      <form onSubmit={submit} className="mt-5 space-y-5">
-        <section>
-          <h2 className="text-sm font-semibold text-slate-900">1. Photo</h2>
-          <label className="mt-2 flex cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-sm text-slate-600 hover:border-slate-400">
-            {preview ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={preview} alt="Selected photo" className="max-h-64 w-full object-cover" />
-            ) : (
-              <span className="px-4 py-10">Tap to take or choose a photo</span>
-            )}
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
-        </section>
-
-        <section>
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900">2. Where</h2>
-            <button
-              type="button"
-              onClick={locate}
-              disabled={locating}
-              className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-            >
-              {locating ? "Locating…" : "📍 My location"}
-            </button>
+      {result ? (
+        <main className="mx-auto max-w-xl px-4 pt-14">
+          <div className="panel p-7">
+            <p className="text-sm font-semibold text-emerald-800">Report received and already on the map</p>
+            <div className="mt-4 flex items-center gap-3">
+              <span
+                className="rounded-full px-3 py-1 text-sm font-semibold text-white"
+                style={{ background: URGENCY[result.urgency].color }}
+              >
+                {URGENCY[result.urgency].label}
+              </span>
+              <span className="text-sm text-ink-soft">Water: {result.water_level}</span>
+            </div>
+            <p className="mt-4 text-lg leading-snug">{result.description}</p>
+            <p className="mt-3 text-sm text-ink-soft">{satelliteText(result.in_flood_zone)}</p>
+            <p className="mt-5 rounded-[10px] bg-paper p-4 text-sm leading-relaxed">
+              <b>What to do:</b> {result.advice}
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/map" className="btn btn-primary">
+                See it on the map
+              </Link>
+              <button type="button" onClick={reset} className="btn btn-ghost">
+                Send another
+              </button>
+            </div>
           </div>
-          <div ref={mapEl} className="mt-2 h-64 overflow-hidden rounded-xl border border-slate-200" />
-          <p className="mt-1 text-xs text-slate-500">
-            {point
-              ? `Point: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`
-              : "Tap the map to mark the place."}
-          </p>
-        </section>
+        </main>
+      ) : (
+        <main className="mx-auto grid max-w-[1400px] gap-6 px-4 pt-8 md:px-6 lg:grid-cols-[1fr_1.15fr]">
+          <form onSubmit={submit} className="order-2 space-y-6 lg:order-1">
+            <div>
+              <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Report flooding</h1>
+              <p className="mt-2 max-w-[52ch] text-ink-soft">
+                A photo and a point on the map. Rescuers see it within seconds. If life is in danger, call 101 or 112.
+              </p>
+            </div>
 
-        <section>
-          <h2 className="text-sm font-semibold text-slate-900">3. Details (optional)</h2>
-          <textarea
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            maxLength={500}
-            rows={3}
-            placeholder="How many people, anyone injured, a contact phone"
-            className="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900"
-          />
-          <p className="mt-1 text-xs text-slate-500">Only dispatchers see this text.</p>
-        </section>
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-semibold">Photo</span>
+              <label className="flex cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[14px] border-2 border-dashed border-line bg-fog text-sm text-ink-soft transition-colors hover:border-ink-soft">
+                {preview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={preview} alt="Selected photo" className="max-h-64 w-full object-cover" />
+                ) : (
+                  <span className="px-4 py-12">Tap to take or choose a photo</span>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+            </div>
 
-        {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+            <div className="flex flex-col gap-2">
+              <label htmlFor="details" className="text-sm font-semibold">
+                Details <span className="font-normal text-ink-soft">(optional)</span>
+              </label>
+              <textarea
+                id="details"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                maxLength={500}
+                rows={3}
+                placeholder="How many people, anyone injured, a contact phone"
+                className="input"
+              />
+              <p className="text-xs text-ink-soft">Only dispatchers see this text.</p>
+            </div>
 
-        <button
-          type="submit"
-          disabled={busy}
-          className="w-full rounded-xl bg-red-600 px-4 py-3 text-base font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-        >
-          {busy ? "Sending and analysing the photo…" : "Send report"}
-        </button>
-      </form>
-    </main>
+            {/* Hidden from people; bots fill it in and are rejected. */}
+            <div aria-hidden className="absolute -left-[9999px]">
+              <label>
+                Website
+                <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+              </label>
+            </div>
+
+            {error && <p className="rounded-[10px] bg-red-100 px-3 py-2 text-sm text-red-800">{error}</p>}
+
+            <button type="submit" disabled={busy} className="btn btn-primary w-full py-3.5 text-base disabled:opacity-60">
+              {busy ? "Sending and analysing the photo" : "Send report"}
+            </button>
+          </form>
+
+          <div className="order-1 lg:order-2">
+            <div className="relative h-[46dvh] overflow-hidden rounded-[14px] border border-line lg:sticky lg:top-6 lg:h-[calc(100dvh-7.5rem)]">
+              <MapCanvas className="absolute inset-0" view={{ zoom: 9.4, pitch: 20, bearing: 0 }} labels={false} onReady={onReady} />
+              <div className="panel absolute inset-x-3 top-3 flex items-center justify-between gap-3 px-4 py-2.5">
+                <span className="text-sm">
+                  {point ? (
+                    <span className="font-mono">
+                      {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
+                    </span>
+                  ) : (
+                    "Tap the map to mark the place"
+                  )}
+                </span>
+                <button type="button" onClick={locate} disabled={locating} className="btn btn-ink btn-sm disabled:opacity-60">
+                  {locating ? "Locating" : "Use my location"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </main>
+      )}
+    </div>
   );
 }

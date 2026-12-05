@@ -1,9 +1,9 @@
 "use client";
 
-import "leaflet/dist/leaflet.css";
-import type * as Leaflet from "leaflet";
+import type { GeoJSONSource, Map as MapLibreMap, Popup } from "maplibre-gl";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { addAnalysisLayers, setGroupVisible } from "@/lib/flood-map";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import {
   DISPATCHER_COLUMNS,
@@ -15,9 +15,7 @@ import {
   type Status,
   type Urgency,
 } from "@/lib/types";
-
-// Centre of the study area: Sardoba flood, Syrdarya region.
-const CENTER: [number, number] = [40.58, 68.56];
+import MapCanvas from "./MapCanvas";
 
 type StatusFilter = "active" | "all" | "done";
 const FILTERS: { id: StatusFilter; label: string }[] = [
@@ -33,7 +31,7 @@ function formatTime(iso: string): string {
   return sameDay ? time : `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${time}`;
 }
 
-/** Done reports sink to the bottom; the rest go red → yellow → green, newest first. */
+/** Resolved reports sink to the bottom; the rest go red, amber, green, newest first. */
 function sortReports(reports: Report[]): Report[] {
   return [...reports].sort(
     (a, b) =>
@@ -68,44 +66,36 @@ function popupNode(report: Report): HTMLElement {
   badge.style.background = u.color;
   badge.textContent = u.label;
   const meta = document.createElement("span");
-  meta.textContent = `${STATUS[report.status].label} · ${formatTime(report.created_at)}`;
+  meta.textContent = `${STATUS[report.status].label}, ${formatTime(report.created_at)}`;
   head.append(badge, meta);
   root.append(head);
 
-  if (report.water_level) {
-    const level = document.createElement("div");
-    level.className = "report-popup-level";
-    level.textContent = `Water: ${report.water_level}`;
-    root.append(level);
-  }
-  if (report.description) {
-    const text = document.createElement("p");
-    text.textContent = report.description;
-    root.append(text);
-  }
-  if (report.comment) {
-    const comment = document.createElement("p");
-    comment.className = "report-popup-comment";
-    comment.textContent = `Resident: ${report.comment}`;
-    root.append(comment);
-  }
+  const add = (className: string, text: string) => {
+    const el = document.createElement(className === "report-popup-level" ? "div" : "p");
+    if (className) el.className = className;
+    el.textContent = text;
+    root.append(el);
+  };
+  if (report.water_level) add("report-popup-level", `Water: ${report.water_level}`);
+  if (report.description) add("", report.description);
+  add("", report.in_flood_zone ? "Satellite: inside the mapped flood." : "Satellite: outside the mapped flood.");
+  if (report.comment) add("report-popup-comment", `Resident: ${report.comment}`);
   return root;
 }
 
-function markerStyle(report: Report): Leaflet.CircleMarkerOptions {
-  const done = report.status === "done";
+function toGeoJSON(reports: Report[]): GeoJSON.FeatureCollection {
   return {
-    radius: report.urgency === "red" && !done ? 12 : 9,
-    color: "#ffffff",
-    weight: 2,
-    fillColor: URGENCY[report.urgency].color,
-    fillOpacity: done ? 0.35 : 0.95,
-    opacity: done ? 0.6 : 1,
+    type: "FeatureCollection",
+    features: reports.map((r) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [r.lng, r.lat] },
+      properties: { id: r.id, color: URGENCY[r.urgency].color, done: r.status === "done", red: r.urgency === "red" },
+    })),
   };
 }
 
 /**
- * Live map + list of reports.
+ * Live map + list of ground reports on the satellite flood map.
  * Public mode is read-only. Dispatcher mode (signed-in user) adds comments, filters and status buttons.
  */
 export default function ReportsBoard({
@@ -126,38 +116,68 @@ export default function ReportsBoard({
   const [error, setError] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
 
-  const mapEl = useRef<HTMLDivElement>(null);
-  const leaflet = useRef<typeof Leaflet | null>(null);
-  const map = useRef<Leaflet.Map | null>(null);
-  const markers = useRef(new Map<string, Leaflet.CircleMarker>());
+  const map = useRef<MapLibreMap | null>(null);
+  const lib = useRef<typeof import("maplibre-gl") | null>(null);
+  const popup = useRef<Popup | null>(null);
   const pendingFocus = useRef<string | null>(null);
   const itemEls = useRef(new Map<string, HTMLLIElement>());
-
-  // 1. Map
+  // The map click handler is registered once, so it reads the latest reports through a ref.
+  const reportsRef = useRef<Report[]>([]);
   useEffect(() => {
-    let cancelled = false;
-    const markerStore = markers.current;
-    import("leaflet").then((L) => {
-      if (cancelled || !mapEl.current) return;
-      leaflet.current = L;
-      const m = L.map(mapEl.current).setView(CENTER, 10);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(m);
-      map.current = m;
-      setMapReady(true);
-    });
-    return () => {
-      cancelled = true;
-      map.current?.remove();
-      map.current = null;
-      markerStore.clear();
-      setMapReady(false);
-    };
+    reportsRef.current = reports;
+  }, [reports]);
+
+  const focusReport = useCallback((id: string) => {
+    const m = map.current;
+    const report = reportsRef.current.find((r) => r.id === id);
+    if (!m || !lib.current || !report) return;
+    m.flyTo({ center: [report.lng, report.lat], zoom: Math.max(m.getZoom(), 12.5), pitch: 50, duration: 1400 });
+    popup.current?.remove();
+    popup.current = new lib.current.Popup({ offset: 14, maxWidth: "260px" })
+      .setLngLat([report.lng, report.lat])
+      .setDOMContent(popupNode(report))
+      .addTo(m);
   }, []);
 
-  // 2. Data: first load, then live changes
+  const onMapReady = useCallback(
+    (m: MapLibreMap, l: typeof import("maplibre-gl")) => {
+      map.current = m;
+      lib.current = l;
+      addAnalysisLayers(m);
+      // The flood extent stays as context; the detailed exposure layers belong to /analysis.
+      setGroupVisible(m, "buildings", false);
+      setGroupVisible(m, "roads", false);
+      m.setPaintProperty("flood-3d", "fill-extrusion-opacity", 0.5);
+      m.setPaintProperty("flood-3d", "fill-extrusion-height", 20);
+
+      m.addSource("reports", { type: "geojson", data: toGeoJSON([]) });
+      m.addLayer({
+        id: "reports",
+        type: "circle",
+        source: "reports",
+        paint: {
+          "circle-radius": ["case", ["get", "red"], 11, 8],
+          "circle-color": ["get", "color"],
+          "circle-opacity": ["case", ["get", "done"], 0.4, 1],
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 2.5,
+          "circle-stroke-opacity": ["case", ["get", "done"], 0.5, 1],
+        },
+      });
+      m.on("click", "reports", (e) => {
+        const id = e.features?.[0]?.properties?.id as string | undefined;
+        if (!id) return;
+        setSelectedId(id);
+        focusReport(id);
+      });
+      m.on("mouseenter", "reports", () => (m.getCanvas().style.cursor = "pointer"));
+      m.on("mouseleave", "reports", () => (m.getCanvas().style.cursor = ""));
+      setMapReady(true);
+    },
+    [focusReport],
+  );
+
+  // Data: first load, then live changes
   useEffect(() => {
     const db = supabaseBrowser();
     const columns = dispatcher ? DISPATCHER_COLUMNS : PUBLIC_COLUMNS;
@@ -223,46 +243,16 @@ export default function ReportsBoard({
     return sortReports(filtered);
   }, [reports, filter]);
 
-  const focusReport = useCallback((id: string) => {
-    const marker = markers.current.get(id);
-    const m = map.current;
-    if (!marker || !m) return;
-    m.flyTo(marker.getLatLng(), Math.max(m.getZoom(), 15), { duration: 0.8 });
-    marker.openPopup();
-  }, []);
-
-  // 3. Markers follow the visible data
+  // Markers follow the visible data
   useEffect(() => {
-    const L = leaflet.current;
     const m = map.current;
-    if (!mapReady || !L || !m) return;
-
-    const seen = new Set<string>();
-    for (const report of visible) {
-      seen.add(report.id);
-      let marker = markers.current.get(report.id);
-      if (!marker) {
-        marker = L.circleMarker([report.lat, report.lng], markerStyle(report)).addTo(m);
-        marker.bindPopup(popupNode(report), { maxWidth: 260, minWidth: 220 });
-        marker.on("click", () => setSelectedId(report.id));
-        markers.current.set(report.id, marker);
-      } else {
-        marker.setStyle(markerStyle(report));
-        marker.setRadius(markerStyle(report).radius!);
-        marker.setPopupContent(popupNode(report));
-      }
-      if (report.urgency === "red" && report.status !== "done") marker.bringToFront();
-    }
-    for (const [id, marker] of markers.current) {
-      if (!seen.has(id)) {
-        marker.remove();
-        markers.current.delete(id);
-      }
-    }
-
-    if (pendingFocus.current && markers.current.has(pendingFocus.current)) {
-      focusReport(pendingFocus.current);
+    if (!mapReady || !m) return;
+    (m.getSource("reports") as GeoJSONSource | undefined)?.setData(toGeoJSON(visible));
+    if (pendingFocus.current && visible.some((r) => r.id === pendingFocus.current)) {
+      const id = pendingFocus.current;
       pendingFocus.current = null;
+      // Wait one frame so reportsRef holds the new row.
+      requestAnimationFrame(() => focusReport(id));
     }
   }, [visible, mapReady, focusReport]);
 
@@ -293,102 +283,101 @@ export default function ReportsBoard({
 
   const counts = useMemo(() => {
     const c: Record<Urgency, number> = { red: 0, yellow: 0, green: 0 };
-    let inProgress = 0;
     let done = 0;
+    let confirmed = 0;
     for (const r of reports) {
+      if (r.in_flood_zone) confirmed++;
       if (r.status === "done") done++;
-      else {
-        c[r.urgency]++;
-        if (r.status === "in_progress") inProgress++;
-      }
+      else c[r.urgency]++;
     }
-    return { ...c, inProgress, done };
+    return { ...c, done, confirmed };
   }, [reports]);
 
   return (
-    <div className="flex h-dvh flex-col md:flex-row">
-      <div ref={mapEl} className="min-h-0 flex-1" />
+    <div className="relative h-[100dvh] overflow-hidden bg-mist">
+      <MapCanvas className="absolute inset-0" view={{ zoom: 9.6, pitch: 40 }} onReady={onMapReady} />
 
-      <aside className="flex h-[50dvh] flex-col border-t border-slate-200 bg-white md:h-auto md:w-[400px] md:border-t-0 md:border-l">
-        <header className="border-b border-slate-200 px-4 py-3">
+      <aside className="panel absolute inset-x-3 bottom-3 flex max-h-[52dvh] flex-col overflow-hidden md:inset-x-auto md:top-3 md:right-3 md:bottom-3 md:max-h-none md:w-[400px]">
+        <header className="border-b border-line/70 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <Link href="/" className="text-base font-semibold text-slate-900 hover:underline">
-              {dispatcher ? "Dispatcher dashboard" : "SOS Flood Map"}
+            <Link href="/" className="font-semibold tracking-tight hover:underline">
+              {dispatcher ? "Dispatcher dashboard" : "Live ground reports"}
             </Link>
             <span
-              className={`flex items-center gap-1.5 text-xs ${live ? "text-emerald-700" : "text-slate-400"}`}
+              className={`flex items-center gap-1.5 text-xs ${live ? "text-emerald-800" : "text-ink-soft"}`}
               title={live ? "New reports appear automatically" : "No Realtime connection"}
             >
-              <span className={`size-2 rounded-full ${live ? "animate-pulse bg-emerald-500" : "bg-slate-300"}`} />
-              {live ? "live" : "connecting…"}
+              <span className={`size-2 rounded-full ${live ? "bg-emerald-600" : "bg-line"}`} />
+              {live ? "live" : "connecting"}
             </span>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-slate-600">
+          <dl className="mt-3 grid grid-cols-4 gap-2">
             {(Object.keys(URGENCY) as Urgency[]).map((u) => (
-              <span key={u} className="flex items-center gap-1.5 rounded-full bg-slate-100 px-2 py-1">
-                <span className="size-2.5 rounded-full" style={{ background: URGENCY[u].color }} />
-                {URGENCY[u].label}: <b className="text-slate-900">{counts[u]}</b>
-              </span>
+              <div key={u}>
+                <dd className="font-mono text-2xl font-semibold tabular-nums" style={{ color: URGENCY[u].color }}>
+                  {counts[u]}
+                </dd>
+                <dt className="text-[11px] text-ink-soft">{URGENCY[u].label}</dt>
+              </div>
             ))}
-            {dispatcher && (
-              <>
-                <span className="rounded-full bg-slate-100 px-2 py-1">
-                  In progress: <b className="text-slate-900">{counts.inProgress}</b>
-                </span>
-                <span className="rounded-full bg-slate-100 px-2 py-1">
-                  Resolved: <b className="text-slate-900">{counts.done}</b>
-                </span>
-              </>
-            )}
-          </div>
+            <div>
+              <dd className="font-mono text-2xl font-semibold tabular-nums text-water">{counts.confirmed}</dd>
+              <dt className="text-[11px] text-ink-soft">In flood map</dt>
+            </div>
+          </dl>
 
           <div className="mt-3 flex items-center justify-between gap-2">
             {dispatcher ? (
-              <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+              <div className="flex rounded-full bg-mist p-0.5 text-xs font-medium">
                 {FILTERS.map((f) => (
                   <button
                     key={f.id}
                     type="button"
                     onClick={() => setFilter(f.id)}
-                    className={`rounded-md px-2.5 py-1 ${
-                      filter === f.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
+                    className={`rounded-full px-3 py-1 ${
+                      filter === f.id ? "bg-paper text-ink shadow-sm" : "text-ink-soft hover:text-ink"
                     }`}
                   >
                     {f.label}
+                    {f.id === "done" ? ` ${counts.done}` : f.id === "active" ? ` ${reports.length - counts.done}` : ""}
                   </button>
                 ))}
               </div>
             ) : (
-              <Link
-                href="/report"
-                className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
-              >
+              <Link href="/report" className="btn btn-primary btn-sm">
                 Report flooding
               </Link>
             )}
             {dispatcher ? (
-              <button
-                type="button"
-                onClick={onSignOut}
-                title={email}
-                className="truncate text-xs text-slate-500 hover:text-slate-900"
-              >
+              <button type="button" onClick={onSignOut} title={email} className="text-xs text-ink-soft hover:text-ink">
                 Sign out
               </button>
             ) : (
-              <Link href="/dashboard" className="text-xs text-slate-500 hover:text-slate-900">
-                Dispatchers →
+              <Link href="/analysis" className="text-xs font-medium text-ink-soft hover:text-ink">
+                Flood analysis
               </Link>
             )}
           </div>
-          {error && <p className="mt-2 rounded bg-red-50 px-2 py-1.5 text-xs text-red-700">{error}</p>}
+          {error && <p className="mt-2 rounded-lg bg-red-100 px-2 py-1.5 text-xs text-red-800">{error}</p>}
         </header>
 
         <ul className="min-h-0 flex-1 overflow-y-auto">
+          {!loaded &&
+            [0, 1, 2].map((i) => (
+              <li key={i} className="flex gap-3 px-4 py-3">
+                <div className="size-16 shrink-0 animate-pulse rounded-lg bg-line/60" />
+                <div className="flex-1 space-y-2 py-1">
+                  <div className="h-3 w-1/2 animate-pulse rounded bg-line/60" />
+                  <div className="h-3 w-full animate-pulse rounded bg-line/60" />
+                </div>
+              </li>
+            ))}
           {loaded && visible.length === 0 && (
-            <li className="px-4 py-8 text-center text-sm text-slate-500">
-              {reports.length === 0 ? "No reports yet." : "No reports in this filter."}
+            <li className="px-4 py-10 text-center text-sm text-ink-soft">
+              {reports.length === 0
+                ? "No reports yet. Send a photo and a location to the Telegram bot."
+                : "No reports in this filter."}
             </li>
           )}
           {visible.map((report) => {
@@ -405,10 +394,10 @@ export default function ReportsBoard({
                   setSelectedId(report.id);
                   focusReport(report.id);
                 }}
-                className={`flex cursor-pointer gap-3 border-b border-slate-100 px-4 py-3 transition-colors hover:bg-slate-50 ${
-                  selectedId === report.id ? "bg-slate-100" : ""
+                className={`flex cursor-pointer gap-3 px-4 py-3 transition-colors hover:bg-paper/70 ${
+                  selectedId === report.id ? "bg-paper" : ""
                 } ${freshIds.has(report.id) ? "report-fresh" : ""} ${done ? "opacity-55" : ""}`}
-                style={{ boxShadow: `inset 4px 0 0 ${u.color}` }}
+                style={{ boxShadow: `inset 3px 0 0 ${u.color}` }}
               >
                 {report.photo_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -416,29 +405,29 @@ export default function ReportsBoard({
                     src={report.photo_url}
                     alt=""
                     loading="lazy"
-                    className="size-16 shrink-0 rounded-md bg-slate-200 object-cover"
+                    className="size-16 shrink-0 rounded-lg bg-line object-cover"
                   />
                 ) : (
-                  <div className="size-16 shrink-0 rounded-md bg-slate-200" />
+                  <div className="size-16 shrink-0 rounded-lg bg-line" />
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-semibold" style={{ color: u.color }}>
                       {u.label}
-                      {report.water_level ? ` · ${report.water_level}` : ""}
+                      {report.water_level ? `, ${report.water_level}` : ""}
                     </span>
-                    <span className="shrink-0 text-slate-400">{formatTime(report.created_at)}</span>
+                    <span className="shrink-0 font-mono text-ink-soft">{formatTime(report.created_at)}</span>
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-sm text-slate-700">{report.description}</p>
+                  <p className="mt-0.5 line-clamp-2 text-sm">{report.description}</p>
                   {dispatcher && report.comment && (
-                    <p className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs whitespace-pre-line text-amber-900">
+                    <p className="mt-1 rounded-lg bg-[#f1e6bd] px-2 py-1 text-xs whitespace-pre-line text-[#4d3d08]">
                       Resident: {report.comment}
                     </p>
                   )}
                   <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-xs text-slate-500">
-                      {STATUS[report.status].label} · {SOURCE_LABEL[report.source] ?? report.source}
-                      {report.in_flood_zone ? " · 🛰 in mapped flood" : ""}
+                    <span className="text-xs text-ink-soft">
+                      {STATUS[report.status].label}, {SOURCE_LABEL[report.source] ?? report.source}
+                      {report.in_flood_zone ? ", in flood map" : ""}
                     </span>
                     {dispatcher && (
                       <button
@@ -447,7 +436,7 @@ export default function ReportsBoard({
                           e.stopPropagation();
                           changeStatus(report);
                         }}
-                        className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100"
+                        className="btn btn-ghost btn-sm"
                       >
                         {STATUS[report.status].action}
                       </button>

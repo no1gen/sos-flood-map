@@ -1,4 +1,6 @@
 import type { ImageMediaType } from "@/lib/analyze";
+import { sanitizePhoto } from "@/lib/image";
+import { allow, clientIp } from "@/lib/rate-limit";
 import { createReportFromPhoto, notifyChat } from "@/lib/reports";
 import { verifyInitData } from "@/lib/telegram-auth";
 import { URGENCY, satelliteText, verdictText } from "@/lib/types";
@@ -12,6 +14,11 @@ const bad = (message: string, status = 400) => Response.json({ error: message },
 
 /** Report from the web form or the Telegram Mini App: photo + point on the map in one request. */
 export async function POST(request: Request) {
+  // Anti-spam: every accepted report is a paid AI call, so each address gets a small budget.
+  if (!(await allow(`ip:${clientIp(request)}:report`, 6, 10 * 60))) {
+    return bad("Too many reports from this address. Please wait a few minutes.", 429);
+  }
+
   let form: FormData;
   try {
     form = await request.formData();
@@ -30,6 +37,8 @@ export async function POST(request: Request) {
   const comment = String(form.get("comment") ?? "").slice(0, 500);
   const initData = String(form.get("initData") ?? "");
 
+  // Honeypot field: invisible to people, filled in by form-spamming bots.
+  if (String(form.get("website") ?? "") !== "") return bad("Could not save the report. Please try again.");
   if (!(photo instanceof File) || photo.size === 0) return bad("Add a photo.");
   if (!ALLOWED.includes(photo.type as ImageMediaType)) return bad("The photo must be JPEG, PNG or WebP.");
   if (photo.size > MAX_PHOTO_BYTES) return bad("The photo is larger than 4 MB.", 413);
@@ -41,10 +50,18 @@ export async function POST(request: Request) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   const chatId = initData && token ? verifyInitData(initData, token) : null;
 
+  // Re-encode: proves the upload is a real image and strips metadata (including GPS).
+  let image: Buffer;
+  try {
+    image = await sanitizePhoto(Buffer.from(await photo.arrayBuffer()));
+  } catch {
+    return bad("This file is not a readable photo.");
+  }
+
   try {
     const { report, analysis } = await createReportFromPhoto({
-      image: Buffer.from(await photo.arrayBuffer()),
-      mediaType: photo.type as ImageMediaType,
+      image,
+      mediaType: "image/jpeg",
       lat,
       lng,
       comment,

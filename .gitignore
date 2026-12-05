@@ -48,3 +48,6 @@ next-env.d.ts
 analysis/.venv/
 analysis/cache/
 __pycache__/
+
+# copied from node_modules on install
+public/vendor/

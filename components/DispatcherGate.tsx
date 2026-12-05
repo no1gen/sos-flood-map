@@ -17,7 +17,7 @@ export default function DispatcherGate() {
     return () => data.subscription.unsubscribe();
   }, []);
 
-  if (session === undefined) return <div className="grid h-dvh place-items-center text-sm text-slate-500">Loading…</div>;
+  if (session === undefined) return <div className="grid h-[100dvh] place-items-center bg-mist text-sm text-ink-soft">Loading</div>;
   if (!session) return <AuthForm />;
   return (
     <ReportsBoard
@@ -61,22 +61,22 @@ function AuthForm() {
   };
 
   const input =
-    "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900";
+    "input mt-1";
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-slate-50 px-4">
-      <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <Link href="/" className="text-xs text-slate-500 hover:text-slate-900">
-          ← SOS Flood Map
+    <main className="grid min-h-[100dvh] place-items-center bg-mist px-4">
+      <form onSubmit={submit} className="panel w-full max-w-sm p-7">
+        <Link href="/" className="text-xs font-medium text-ink-soft hover:text-ink">
+          SOS Flood Map
         </Link>
-        <h1 className="mt-3 text-xl font-semibold text-slate-900">
+        <h1 className="mt-3 text-2xl font-semibold tracking-tight">
           {mode === "in" ? "Dispatcher sign-in" : "New dispatcher"}
         </h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <p className="mt-1 text-sm text-ink-soft">
           Dispatchers see comments from residents and change report status.
         </p>
 
-        <label className="mt-5 block text-sm font-medium text-slate-700">
+        <label className="mt-5 block text-sm font-medium">
           Email
           <input
             type="email"
@@ -87,7 +87,7 @@ function AuthForm() {
             className={input}
           />
         </label>
-        <label className="mt-3 block text-sm font-medium text-slate-700">
+        <label className="mt-3 block text-sm font-medium">
           Password
           <input
             type="password"
@@ -100,21 +100,21 @@ function AuthForm() {
           />
         </label>
         {mode === "up" && (
-          <label className="mt-3 block text-sm font-medium text-slate-700">
+          <label className="mt-3 block text-sm font-medium">
             Invite code
             <input required value={code} onChange={(e) => setCode(e.target.value)} className={input} />
-            <span className="mt-1 block text-xs font-normal text-slate-500">Provided by the response coordinator.</span>
+            <span className="mt-1 block text-xs font-normal text-ink-soft">Provided by the response coordinator.</span>
           </label>
         )}
 
-        {error && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <p className="mt-3 rounded-[10px] bg-red-100 px-3 py-2 text-sm text-red-800">{error}</p>}
 
         <button
           type="submit"
           disabled={busy}
-          className="mt-5 w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+          className="btn btn-primary mt-5 w-full disabled:opacity-60"
         >
-          {busy ? "Please wait…" : mode === "in" ? "Sign in" : "Create account"}
+          {busy ? "Please wait" : mode === "in" ? "Sign in" : "Create account"}
         </button>
         <button
           type="button"
@@ -122,7 +122,7 @@ function AuthForm() {
             setMode(mode === "in" ? "up" : "in");
             setError(null);
           }}
-          className="mt-3 w-full text-center text-sm text-slate-600 hover:text-slate-900"
+          className="mt-3 w-full text-center text-sm text-ink-soft hover:text-ink"
         >
           {mode === "in" ? "No account? Sign up" : "Already have an account? Sign in"}
         </button>

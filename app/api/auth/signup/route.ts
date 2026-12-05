@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { allow, clientIp } from "@/lib/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase-server";
 
 /**
@@ -6,6 +7,10 @@ import { supabaseAdmin } from "@/lib/supabase-server";
  * behind an invite code (DISPATCHER_INVITE_CODE) that the team shares with real dispatchers.
  */
 export async function POST(request: Request) {
+  // Stops guessing of the invite code.
+  if (!(await allow(`ip:${clientIp(request)}:signup`, 8, 60 * 60))) {
+    return Response.json({ error: "Too many attempts. Try again in an hour." }, { status: 429 });
+  }
   const body = (await request.json().catch(() => null)) as
     | { email?: string; password?: string; code?: string }
     | null;
