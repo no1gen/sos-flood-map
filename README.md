@@ -12,7 +12,7 @@ Live demo: https://sos-flood-map.vercel.app · Telegram bot: [@floodanalysbot](h
 | --- | --- |
 | MuhammadAli | Backend and data |
 | Baxodir | Developer |
-| Maxmud | Planning and pitch |
+| Maxmud | Team leader, planning and pitch |
 | Nizom | Design |
 | Xayrulloh | AI |
 
@@ -189,7 +189,7 @@ HTTPS address, so test it on a deployment: `npm run webhook -- https://<your-app
   - MuhammadAli (backend and data): chose the case study and the data sources, directed the analysis and the
     backend, set up the database, hosting and the bot, tested the deployed product.
   - Baxodir (developer): development and testing of the web app.
-  - Maxmud (planning and pitch): project plan, presentation and demo video.
+  - Maxmud (team leader, planning and pitch): project plan, presentation and demo video.
   - Nizom (design): visual direction of the site.
   - Xayrulloh (AI): the photo-analysis part, its prompt and output checks.
 
