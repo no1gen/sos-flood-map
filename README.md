@@ -87,6 +87,8 @@ bright to radar, and the two images are a day apart.
 | ESA WorldCover 2020 (class 40) | ESA / Microsoft Planetary Computer | Cropland |
 | JRC global flood depth-damage functions (Huizinga et al. 2017) | JRC Technical Report EUR 28552 EN | Vulnerability |
 | Photos and locations from residents | Telegram bot, web form | Ground truth |
+| Sentinel-2 cloudless 2020 mosaic | EOX (s2maps.eu) | Satellite basemap |
+| Terrain tiles (Terrarium) | AWS Open Data / Mapzen | 3D relief |
 | Demo photos (see below) | Wikimedia Commons | Seed data |
 
 All satellite and map data are open and need no account.
@@ -125,7 +127,7 @@ supabase/schema.sql  Database schema
 
 - Analysis: Python 3.9+, packages pinned in [analysis/requirements.txt](analysis/requirements.txt)
   (pystac-client, planetary-computer, odc-stac, rasterio, numpy, scipy, scikit-image, shapely, pyproj, matplotlib, requests).
-- Web app: Node.js 22.7+, Next.js 16, React 19, Leaflet, grammY, Supabase JS, zod, Tailwind CSS.
+- Web app: Node.js 22.7+, Next.js 16, React 19, MapLibre GL (WebGL map), Motion, grammY, Supabase JS, sharp, zod, Tailwind CSS.
 - Services: Supabase (Postgres, Realtime, Storage, Auth), Vercel, Telegram Bot API, OpenRouter.
 
 ## How to reproduce the analysis
@@ -137,6 +139,7 @@ RESOLUTION=40 analysis/.venv/bin/python analysis/01_flood_extent.py   # flood ex
 analysis/.venv/bin/python analysis/02_impact.py                        # depth, exposure, impact
 analysis/.venv/bin/python analysis/04_validate.py                      # validation
 analysis/.venv/bin/python analysis/03_publish.py                       # copy results to the web app
+analysis/.venv/bin/python analysis/05_bot_map.py                       # base picture for the bot's map replies
 ```
 
 The published numbers use a 40 m grid (`RESOLUTION=40`). Downloads are cached in `analysis/cache/`,
@@ -147,10 +150,12 @@ written to `analysis/output/` (also committed, so you can compare).
 
 **View:** open https://sos-flood-map.vercel.app
 
-- `/analysis` — flood extent, affected buildings and roads, numbers for all four parts, validation.
+- `/` — scroll through the flood on a 3D satellite map.
+- `/analysis` — 3D map with flood extent, affected buildings and roads, numbers for all four parts, validation.
 - `/map` — live ground reports. `/report` — send a report. `/dashboard` — dispatcher view (account needed).
-- Telegram: open [@floodanalysbot](https://t.me/floodanalysbot), send a photo and a location (on a computer:
-  coordinates as text, e.g. `40.5670, 68.6275`, or use the "Report on map" button).
+- Telegram: open [@floodanalysbot](https://t.me/floodanalysbot). Send a photo and a location to file a report, or
+  only a location to check it against the satellite map (the bot answers with a map picture). On a computer send
+  coordinates as text, e.g. `40.5670, 68.6275`, or use the "Report on map" button.
 
 **Run locally:**
 
@@ -164,6 +169,15 @@ npm run seed                  # 6 demo reports in the study area
 The analysis pages work without any keys once `public/data/` exists. The bot and report form need
 Supabase, Telegram and OpenRouter keys (see [.env.example](.env.example)); the bot also needs a public
 HTTPS address, so test it on a deployment: `npm run webhook -- https://<your-app>.vercel.app`.
+
+## Abuse protection
+
+- Per-chat limits in the bot and per-address limits on the report and sign-up endpoints (`lib/rate-limit.ts`).
+- Uploaded photos are decoded and re-encoded on the server: non-images are rejected and metadata such as
+  the phone's GPS position is removed (`lib/image.ts`).
+- Hidden honeypot field in the web form; the bot answers in private chats only.
+- The Telegram webhook accepts requests only with the secret header; dispatcher sign-up needs an invite code.
+- Residents' comments and Telegram chat ids are never readable with the public key.
 
 ## Use of AI tools
 
